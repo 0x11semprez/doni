@@ -8,6 +8,7 @@ repository = "https://github.com/0x11semprez/doni"
 readme = "README.md"
 
 [dependencies]
+colored = "3"
 
 [dev-dependencies]
 assert_cmd = "2"
