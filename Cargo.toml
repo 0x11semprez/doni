@@ -9,6 +9,8 @@ readme = "README.md"
 
 [dependencies]
 colored = "3"
+cpal = "0.15"
+rtrb = "0.3"
 
 [dev-dependencies]
 assert_cmd = "2"
