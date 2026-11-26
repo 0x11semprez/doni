@@ -1,0 +1,93 @@
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Span {
+    pub start: usize,
+    pub end: usize,
+    pub line: usize,
+    pub column: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Token {
+    pub kind: TokenKind,
+    pub lexeme: String,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TokenKind {
+    // Metadata
+    Arrow,        // ->
+    MetadataText, // text after -> on first line
+
+    // Keywords
+    Use,
+    Std,
+    Constructor,
+    Realtime,
+    Actual,
+    Static,
+    Set,
+    Sound,
+    Skit,
+    Return,
+    Play,
+    Load,
+    Cout,
+    Endl,
+    Init,
+    Music,
+    Meta,
+    Mut,
+
+    // Literals
+    StringLiteral,
+    IntLiteral,
+    FloatLiteral,
+
+    // Identifiers
+    Identifier,
+
+    // Operators
+    DoubleColon, // ::
+    ShiftLeft,   // <<
+    Equals,      // =
+    Dot,         // .
+    Comma,       // ,
+    Semicolon,   // ;
+
+    // Delimiters
+    LeftParen,  // (
+    RightParen, // )
+    LeftBrace,  // {
+    RightBrace, // }
+
+    // Special
+    Comment,
+    Eof,
+}
+
+impl TokenKind {
+    pub fn keyword_from_str(s: &str) -> Option<Self> {
+        match s {
+            "use" => Some(Self::Use),
+            "std" => Some(Self::Std),
+            "constructor" => Some(Self::Constructor),
+            "realtime" => Some(Self::Realtime),
+            "actual" => Some(Self::Actual),
+            "static" => Some(Self::Static),
+            "set" => Some(Self::Set),
+            "sound" => Some(Self::Sound),
+            "skit" => Some(Self::Skit),
+            "return" => Some(Self::Return),
+            "play" => Some(Self::Play),
+            "load" => Some(Self::Load),
+            "cout" => Some(Self::Cout),
+            "endl" => Some(Self::Endl),
+            "init" => Some(Self::Init),
+            "music" => Some(Self::Music),
+            "meta" => Some(Self::Meta),
+            "mut" => Some(Self::Mut),
+            _ => None,
+        }
+    }
+}
