@@ -193,7 +193,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut paths = Vec::new();
         collect_plugins(dir.path(), &mut paths);
-        assert!(paths.is_empty());
+        assert_eq!(paths.len(), 0);
     }
 
     #[test]
@@ -212,6 +212,6 @@ mod tests {
     fn collect_plugins_ignores_nonexistent_dir() {
         let mut paths = Vec::new();
         collect_plugins(Path::new("/nonexistent/dir"), &mut paths);
-        assert!(paths.is_empty());
+        assert_eq!(paths.len(), 0);
     }
 }

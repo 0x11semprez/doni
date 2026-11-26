@@ -166,7 +166,7 @@ mod tests {
         assert_eq!(sample.sample_rate, 44100);
         assert_eq!(sample.channels, 2);
         assert!((sample.duration_secs - 0.5).abs() < 0.01);
-        assert!(!sample.data.is_empty());
+        assert_ne!(sample.data.len(), 0);
     }
 
     #[test]

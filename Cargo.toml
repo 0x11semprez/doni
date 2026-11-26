@@ -11,11 +11,13 @@ readme = "README.md"
 cpal = "0.15"
 symphonia = { version = "0.5", features = ["all"] }
 rtrb = "0.3"
-rustyline = "15"
 libloading = "0.8"
-thiserror = "2"
-notify = "7"
 colored = "3"
+
+# Added when REPL and interpreter modules land:
+# rustyline = "15"
+# thiserror = "2"
+# notify = "7"
 
 [build-dependencies]
 cc = "1"
