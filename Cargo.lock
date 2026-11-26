@@ -260,9 +260,11 @@ name = "doni"
 version = "0.1.0"
 dependencies = [
  "assert_cmd",
+ "cc",
  "colored",
  "cpal",
  "hound",
+ "libloading",
  "predicates",
  "rtrb",
  "symphonia",
