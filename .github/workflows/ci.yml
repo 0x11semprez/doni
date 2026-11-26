@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 
 env:
   CARGO_TERM_COLOR: always
@@ -44,7 +43,12 @@ jobs:
         run: cargo test --lib --verbose
 
       - name: Integration tests
-        run: cargo test --test '*' --verbose
+        run: |
+          if ls tests/*.rs 1>/dev/null 2>&1; then
+            cargo test --test '*' --verbose
+          else
+            echo "No integration tests found, skipping"
+          fi
 
       - name: Doc tests
         if: github.ref == 'refs/heads/main'
