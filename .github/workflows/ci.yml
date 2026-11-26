@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev g++
+
+      - name: Format check
+        run: cargo fmt --check
+
+      - name: Clippy (strict on main)
+        if: github.ref == 'refs/heads/main'
+        run: cargo clippy --all-targets -- -D warnings -D clippy::pedantic
+
+      - name: Clippy (standard on PR)
+        if: github.ref != 'refs/heads/main'
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Build
+        run: cargo build --verbose
+
+      - name: Unit tests
+        run: cargo test --lib --verbose
+
+      - name: Integration tests
+        run: |
+          if ls tests/*.rs 1>/dev/null 2>&1; then
+            cargo test --test '*' --verbose
+          else
+            echo "No integration tests found, skipping"
+          fi
+
+      - name: Doc tests
+        if: github.ref == 'refs/heads/main'
+        run: cargo test --doc --verbose
