@@ -1,0 +1,50 @@
+[package]
+name = "doni"
+version = "0.1.0"
+edition = "2024"
+description = "A language for live sound mixing, sample analysis, and audio effects"
+license = "Apache-2.0"
+repository = "https://github.com/0x11semprez/doni"
+readme = "README.md"
+
+[dependencies]
+cpal = "0.15"
+symphonia = { version = "0.5", features = ["all"] }
+rtrb = "0.3"
+rustyline = "15"
+libloading = "0.8"
+thiserror = "2"
+notify = "7"
+colored = "3"
+
+[build-dependencies]
+cc = "1"
+
+[dev-dependencies]
+assert_cmd = "2"
+predicates = "3"
+tempfile = "3"
+hound = "3.5"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+similar_names = "allow"
+result_large_err = "allow"
