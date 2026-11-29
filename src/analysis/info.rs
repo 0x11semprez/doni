@@ -1,0 +1,119 @@
+use crate::sample::Sample;
+
+#[derive(Debug, Clone)]
+pub struct SampleInfo {
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub duration_secs: f64,
+    pub total_frames: usize,
+    pub peak_amplitude: f32,
+    pub rms_level: f32,
+}
+
+/// Analyze a loaded sample and return its properties.
+pub fn analyze(sample: &Sample) -> SampleInfo {
+    let total_frames = if sample.channels > 0 {
+        sample.data.len() / sample.channels as usize
+    } else {
+        0
+    };
+
+    let peak_amplitude = sample.data.iter().fold(0.0_f32, |max, &s| max.max(s.abs()));
+
+    let rms_level = if sample.data.is_empty() {
+        0.0
+    } else {
+        let sum_squares: f64 = sample
+            .data
+            .iter()
+            .map(|&s| f64::from(s) * f64::from(s))
+            .sum();
+        (sum_squares / sample.data.len() as f64).sqrt() as f32
+    };
+
+    SampleInfo {
+        sample_rate: sample.sample_rate,
+        channels: sample.channels,
+        duration_secs: sample.duration_secs,
+        total_frames,
+        peak_amplitude,
+        rms_level,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_sample(data: Vec<f32>, sample_rate: u32, channels: u16) -> Sample {
+        let total_frames = if channels > 0 {
+            data.len() / channels as usize
+        } else {
+            0
+        };
+        let duration_secs = if sample_rate > 0 {
+            total_frames as f64 / f64::from(sample_rate)
+        } else {
+            0.0
+        };
+        Sample {
+            data,
+            sample_rate,
+            channels,
+            duration_secs,
+        }
+    }
+
+    #[test]
+    fn analyze_empty_sample() {
+        let sample = make_sample(vec![], 44100, 1);
+        let info = analyze(&sample);
+        assert_eq!(info.total_frames, 0);
+        assert!(info.peak_amplitude.abs() < f32::EPSILON);
+        assert!(info.rms_level.abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn analyze_silence() {
+        let sample = make_sample(vec![0.0; 44100], 44100, 1);
+        let info = analyze(&sample);
+        assert_eq!(info.total_frames, 44100);
+        assert!(info.peak_amplitude.abs() < f32::EPSILON);
+        assert!(info.rms_level.abs() < f32::EPSILON);
+        assert!((info.duration_secs - 1.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn analyze_peak_detection() {
+        let mut data = vec![0.0; 100];
+        data[50] = 0.75;
+        data[75] = -0.9;
+        let sample = make_sample(data, 44100, 1);
+        let info = analyze(&sample);
+        assert!((info.peak_amplitude - 0.9).abs() < 0.001);
+    }
+
+    #[test]
+    fn analyze_rms_known_signal() {
+        // DC signal of 0.5 has RMS of 0.5
+        let sample = make_sample(vec![0.5; 1000], 44100, 1);
+        let info = analyze(&sample);
+        assert!((info.rms_level - 0.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn analyze_stereo_frame_count() {
+        let sample = make_sample(vec![0.0; 200], 44100, 2);
+        let info = analyze(&sample);
+        assert_eq!(info.total_frames, 100);
+        assert_eq!(info.channels, 2);
+    }
+
+    #[test]
+    fn analyze_preserves_metadata() {
+        let sample = make_sample(vec![0.0; 100], 48000, 2);
+        let info = analyze(&sample);
+        assert_eq!(info.sample_rate, 48000);
+        assert_eq!(info.channels, 2);
+    }
+}
