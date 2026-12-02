@@ -214,4 +214,104 @@ mod tests {
         collect_plugins(Path::new("/nonexistent/dir"), &mut paths);
         assert_eq!(paths.len(), 0);
     }
+
+    #[test]
+    fn collect_plugins_finds_dll_files() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("effect.dll"), b"fake").unwrap();
+        let mut paths = Vec::new();
+        collect_plugins(dir.path(), &mut paths);
+        assert_eq!(paths.len(), 1);
+    }
+
+    #[test]
+    fn discover_with_plugin_path_env() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("test.so"), b"fake").unwrap();
+        let old = std::env::var("DONI_PLUGIN_PATH").ok();
+        unsafe { std::env::set_var("DONI_PLUGIN_PATH", dir.path().to_str().unwrap()) };
+        let plugins = PluginLoader::discover();
+        assert!(
+            plugins
+                .iter()
+                .any(|p| p.extension().is_some_and(|e| e == "so"))
+        );
+        match old {
+            Some(v) => unsafe { std::env::set_var("DONI_PLUGIN_PATH", v) },
+            None => unsafe { std::env::remove_var("DONI_PLUGIN_PATH") },
+        }
+    }
+
+    fn build_test_plugin() -> PathBuf {
+        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let c_src = manifest_dir.join("tests/fixtures/test_effect.c");
+        let out_dir = tempfile::tempdir().unwrap().into_path();
+        let so_path = out_dir.join("libtest_effect.so");
+
+        let status = std::process::Command::new("cc")
+            .args([
+                "-shared",
+                "-fPIC",
+                "-o",
+                so_path.to_str().unwrap(),
+                c_src.to_str().unwrap(),
+            ])
+            .status()
+            .expect("cc compiler needed for test");
+        assert!(status.success(), "failed to compile test plugin");
+        so_path
+    }
+
+    #[test]
+    fn load_and_process_test_plugin() {
+        let so_path = build_test_plugin();
+        let plugin = PluginLoader::load(&so_path).expect("load test plugin");
+
+        let input = [0.5_f32, -0.3, 1.0, 0.0];
+        let mut output = [0.0_f32; 4];
+        plugin.process(&input, &mut output);
+
+        assert!((output[0] - 0.5).abs() < f32::EPSILON);
+        assert!((output[1] - (-0.3)).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn plugin_set_param_and_process() {
+        let so_path = build_test_plugin();
+        let plugin = PluginLoader::load(&so_path).expect("load test plugin");
+
+        plugin.set_param("gain", 0.5).expect("set gain");
+
+        let input = [1.0_f32; 4];
+        let mut output = [0.0_f32; 4];
+        plugin.process(&input, &mut output);
+        assert!((output[0] - 0.5).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn plugin_set_param_nul_byte_error() {
+        let so_path = build_test_plugin();
+        let plugin = PluginLoader::load(&so_path).expect("load test plugin");
+        let result = plugin.set_param("bad\0name", 1.0);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    #[should_panic(expected = "input and output buffer size mismatch")]
+    fn plugin_process_mismatched_buffers() {
+        let so_path = build_test_plugin();
+        let plugin = PluginLoader::load(&so_path).expect("load test plugin");
+        let input = [1.0_f32; 4];
+        let mut output = [0.0_f32; 2];
+        plugin.process(&input, &mut output);
+    }
+
+    #[test]
+    fn load_invalid_so_returns_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake_so = dir.path().join("not_a_plugin.so");
+        std::fs::write(&fake_so, b"not a real shared library").unwrap();
+        let result = PluginLoader::load(&fake_so);
+        assert!(result.is_err());
+    }
 }

@@ -110,6 +110,19 @@ mod tests {
     }
 
     #[test]
+    fn analyze_zero_channels() {
+        let sample = make_sample(vec![], 44100, 0);
+        let info = analyze(&sample);
+        assert_eq!(info.total_frames, 0);
+    }
+
+    #[test]
+    fn make_sample_zero_rate() {
+        let sample = make_sample(vec![0.0; 10], 0, 1);
+        assert!((sample.duration_secs - 0.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
     fn analyze_preserves_metadata() {
         let sample = make_sample(vec![0.0; 100], 48000, 2);
         let info = analyze(&sample);
