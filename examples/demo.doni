@@ -1,48 +1,28 @@
--> always be grateful.
+// Purpose: Full demo — load, analyze, process, and play a track in Doni.
 
-// must like spdx in solidity;
+use std::audio
+use std::io
 
+// Load two tracks
+sound drums = load("drums.wav")??.expect("drums not found");
+sound melody = load("melody.wav")??.expect("melody not found");
 
-use std::thread::{ constructor, realtime, actual };
-use std::effect::{ reverb, eq };
-use std::types:: { sound, skit };
-use std::os::{ load };
+// Inspect
+println << "drums samples: " << drums.getNumSamples();
+println << "melody samples: " << melody.getNumSamples();
 
-constructor () -> init {
-    static set navset {
-            sound callme = load::("../callme.wav"),
-            sound myself = load::("../myself.wav"),
-        }
+// Apply effects
+drums.gain(1.4);
+melody.reverb(0.6, 0.3);
+melody.gain(0.8);
 
-    skit start = play(load::"../skit1.wav");
+// Read samples
+vector<double> drumSamples = drums.getArraySamples();
 
-    return;
+for (const auto& sample : drumSamples) {
+    print << sample.index() << ": " << sample;
 }
 
-// Here, we use -> to define the return type of a function. With thread lib, we have 3 special return type;
-// The construtor return an initalisation, the realtime return music and the actual return metadata such as bpm in live;
-// We split the work in three so three lightweigh thread like a goroutines. actually this is some function;
-// we have new type:
-// set is an array that loads sound and make it reusable.
-// sound is a type that store a sound and permit some iterators on it, for example bpm() or plugin functon like a reverb for example.
-// skit is a subtype of a sound that allows you to add some interlude between sound; if it's not static in the constructor,
-// it may implies that you want your skit read as soun as you enter return;
-// return in the constructor start and create the variable in a memory;
-
-
-realtime () -> music {
-       sound callme = play(set1.1);
-       callme.reverb(23, 43, 4, 40);
-}
-
-// here we play audio, dont touch here or doing shit because it the hard part it play music, once one it finished it there is no play its stop
-
-
-actual () -> meta {
-    cout << set1.1.bpm() << endl;
-}
-
-// here is for control your computer and try to have more information in live with your sound.
-
-
- 
+// Play
+drums.play();
+melody.play();
