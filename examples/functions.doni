@@ -3,15 +3,15 @@
 // Situation: Create functions with optional specifiers.
 
 // Case 1: Available specifiers
-// noexpect  function cannot end in error
+// noexcept  function cannot end in error
 // nodiscard caller must use return value
 // noreturn function returns nothing (different from void: never comes back)
 
 // Case 2: Function syntax
 // [optional specifier] [return type or void] [name]([params]) [optional specifier] { body }
 
-// Case 3: Void function with noexpect
-void printAll() noexpect {
+// Case 3: Void function with noexcept
+void printAll() noexcept {
     println << "har baby";
 }
 
