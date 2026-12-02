@@ -1,0 +1,16 @@
+// Purpose: Define built-in iterators and audio methods in Doni.
+
+// Situation: Load a sound, inspect its data, apply effects, play it.
+
+// Case 1: Load and play
+sound callme = load("callme.wav");
+callme.play();
+
+// Case 2: Apply effects from C++ plugin library
+callme.reverb(0.5, 0.3);
+callme.gain(1.2);
+
+// Case 3: Inspect sample data
+double numSamples = callme.getNumSamples();
+vector<double> arraySamples = callme.getArraySamples();
+double length = arraySamples.size();
