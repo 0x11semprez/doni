@@ -71,6 +71,7 @@ impl Drop for EffectPlugin {
     }
 }
 
+#[derive(Debug)]
 pub struct PluginLoader;
 
 impl PluginLoader {
@@ -87,25 +88,27 @@ impl PluginLoader {
 
         // SAFETY: we load known symbol names with known signatures from doni plugins
         unsafe {
-            let create: Symbol<CreateFn> = library.get(b"doni_effect_create").map_err(|e| {
+            let create: Symbol<'_, CreateFn> = library.get(b"doni_effect_create").map_err(|e| {
                 DoniError::new(
                     ErrorKind::Plugin,
                     format!("missing doni_effect_create: {e}"),
                 )
             })?;
-            let destroy: Symbol<DestroyFn> = library.get(b"doni_effect_destroy").map_err(|e| {
-                DoniError::new(
-                    ErrorKind::Plugin,
-                    format!("missing doni_effect_destroy: {e}"),
-                )
-            })?;
-            let process: Symbol<ProcessFn> = library.get(b"doni_effect_process").map_err(|e| {
-                DoniError::new(
-                    ErrorKind::Plugin,
-                    format!("missing doni_effect_process: {e}"),
-                )
-            })?;
-            let set_param: Symbol<SetParamFn> =
+            let destroy: Symbol<'_, DestroyFn> =
+                library.get(b"doni_effect_destroy").map_err(|e| {
+                    DoniError::new(
+                        ErrorKind::Plugin,
+                        format!("missing doni_effect_destroy: {e}"),
+                    )
+                })?;
+            let process: Symbol<'_, ProcessFn> =
+                library.get(b"doni_effect_process").map_err(|e| {
+                    DoniError::new(
+                        ErrorKind::Plugin,
+                        format!("missing doni_effect_process: {e}"),
+                    )
+                })?;
+            let set_param: Symbol<'_, SetParamFn> =
                 library.get(b"doni_effect_set_param").map_err(|e| {
                     DoniError::new(
                         ErrorKind::Plugin,
@@ -180,6 +183,14 @@ fn collect_plugins(dir: &Path, paths: &mut Vec<PathBuf>) {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::print_stdout,
+    clippy::semicolon_inside_block
+)]
 mod tests {
     use super::*;
 

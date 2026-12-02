@@ -73,6 +73,7 @@ impl MixerState {
     }
 
     #[inline]
+    #[allow(clippy::indexing_slicing)]
     fn mix_into(&mut self, output: &mut [f32], out_channels: usize) {
         output.fill(0.0);
         self.sources.retain_mut(|source| {
@@ -105,6 +106,15 @@ pub struct AudioEngine {
     producer: Producer<AudioCommand>,
     running: Arc<AtomicBool>,
     stream: Option<cpal::Stream>,
+}
+
+impl std::fmt::Debug for AudioEngine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AudioEngine")
+            .field("running", &self.is_running())
+            .field("stream", &self.stream.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl AudioEngine {
@@ -209,6 +219,7 @@ fn build_output_stream(
 
                 mixer.mix_into(data, channels);
             },
+            #[allow(clippy::print_stderr)]
             move |err| {
                 eprintln!("audio stream error: {err}");
             },
@@ -225,6 +236,14 @@ fn build_output_stream(
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::print_stdout,
+    clippy::semicolon_inside_block
+)]
 mod tests {
     use super::*;
 
