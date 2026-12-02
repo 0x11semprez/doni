@@ -1,0 +1,61 @@
+// Purpose: Define the 3-thread execution model in Doni.
+
+// Situation: Understand how Doni splits work across threads automatically.
+
+// Doni uses 3 threads:
+// 1. Interpreter thread — runs constructor, evaluates expressions
+// 2. Audio thread — runs realtime block, hard real-time, zero allocation
+// 3. File I/O thread — handles load/save, disk access
+
+// Case 1: Import section
+// Imports are resolved before any thread starts.
+use std::audio
+use std::effects
+
+// Case 2: Constructor block
+// Runs on interpreter thread. Loads files, sets up state.
+// Allocations allowed here. Runs once at startup.
+// Only one constructor per program. Keep adding variables inside it.
+constructor {
+    sound drums = load("drums.wav");
+    sound bass = load("bass.wav");
+    sound pad = load("pad.wav");
+    float masterGain = 0.8;
+    // pad is transferred to audio thread ownership when realtime starts
+}
+
+// Case 3: Realtime block
+// Runs on audio thread. Called every audio buffer cycle.
+// No allocation. No I/O. No locks. Only lock-free operations.
+// Effects are applied here — they process audio in real time.
+realtime {
+    drums.play();
+    bass.play();
+    pad.play();
+    drums.reverb(0.3, 0.1);
+    drums.gain(masterGain);
+    bass.gain(0.6);
+    pad.gain(0.4);
+}
+
+// Case 4: Meta block
+// Runs on interpreter thread. Reads metadata and analysis results.
+// Can access data computed by constructor but not modify realtime state directly.
+meta {
+    println << drums.bpm();
+    println << drums.key();
+    println << drums.duration();
+    println << bass.numSamples();
+}
+
+// Case 5: Communication between threads
+// Constructor sends data to realtime via lock-free ring buffer.
+// No shared mutable state. Messages are fire-and-forget.
+
+// Case 6: Thread safety rules
+// realtime block must never:
+//   - call load() or save()       (file I/O)
+//   - allocate vectors or strings  (heap allocation)
+//   - use println or print         (I/O)
+//   - block on any lock            (mutex, semaphore)
+// Compiler enforces these constraints at compile time.
