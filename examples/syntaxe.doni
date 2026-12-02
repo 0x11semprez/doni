@@ -1,0 +1,18 @@
+// Purpose: Define base syntax rules of Doni.
+
+// Situation: Understand how statements and declarations work.
+
+// Case 1: Statement termination
+// Every line ends with ";" except import and use statements.
+int x = 10;
+float y = 0.5;
+
+// Case 2: Variable declaration with assignment
+vector<int> samples = {1, 2, 3, 4};
+
+// Case 3: Variable declaration without assignment
+vector<double> buffer;
+
+// Case 4: Output
+print << "current sample: " << x;
+println << "done processing";
