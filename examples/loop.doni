@@ -1,0 +1,30 @@
+// Purpose: Define loop constructs in Doni.
+
+// Situation: Read all samples in a loaded sound.
+
+sound callme = load("callme.wav");
+double samples = callme.getNumSamples() - 1;
+vector<double> samplesArray = callme.getSamples();
+
+// Case 1: Range-based for with index
+// .index() returns position of current element
+for (const auto& sample : samplesArray) {
+    println << sample.index();
+}
+
+// Case 2: Range-based for without index
+for (const auto& sample : samplesArray) {
+    println << sample;
+}
+
+// Case 3: Basic for loop
+// If no step specified after last ";", defaults to i++
+for (int i = 0; i < callme.getNumSamples();) {
+    println << samplesArray[i];
+}
+
+// Case 4: While loop
+while (samples >= 0) {
+    println << samplesArray[samples];
+    samples--;
+}
