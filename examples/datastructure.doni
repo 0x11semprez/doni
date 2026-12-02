@@ -1,0 +1,17 @@
+// Purpose: Define all data structures available in Doni.
+
+// Situation: Store and manipulate collections of audio data.
+
+// Case 1: Vector — dynamic array
+vector<double> samples = {0.1, 0.5, -0.3, 0.8};
+vector<int> indices;
+
+// Case 2: Ring buffer — fixed-size circular buffer for real-time audio
+ring_buffer<float> audioBuffer;
+
+// Case 3: Buffer — raw contiguous memory block
+buffer<double> rawData;
+
+// Case 4: Song — built-in structure created by load(), contains all sample data and metadata
+sound track = load("callme.wav");
+// song holds: samples, sample rate, channels, duration, format
