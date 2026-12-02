@@ -8,9 +8,8 @@ use std::io
 use std::audio
 
 // Case 2: Create and export a module
-// export statements don't end with ";"
 // In your module file:
-export module myEffects;
+export module myEffects
 
 // Case 3: Import a module
 // import statements don't end with ";"
