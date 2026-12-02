@@ -1,0 +1,25 @@
+// Purpose: Define memory model in Doni.
+
+// Situation: Understand how Doni manages memory automatically.
+
+// Case 1: Ownership
+// Every value has one owner. When owner goes out of scope, value is destroyed.
+// No garbage collector. No manual new/delete.
+
+void processTrack() {
+    sound track = load("beat.wav");
+    track.reverb(0.4, 0.2);
+    println << track.getNumSamples();
+}
+// track is destroyed here — memory freed automatically
+
+// Case 2: Ownership transfer
+sound original = load("melody.wav");
+sound moved = original;
+// original is no longer valid moved owns the data
+
+// Case 3: Borrowing
+void printLength(const auto& s) {
+    println << s.getNumSamples();
+}
+// s borrows the value no ownership transfer, no copy
