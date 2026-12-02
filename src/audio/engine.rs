@@ -277,7 +277,7 @@ mod tests {
     #[test]
     fn mixer_new_defaults() {
         let mixer = MixerState::new();
-        assert!(mixer.sources.is_empty());
+        assert_eq!(mixer.sources.len(), 0);
         assert!((mixer.master_volume - 1.0).abs() < f32::EPSILON);
     }
 
@@ -332,7 +332,7 @@ mod tests {
             channels: 1,
         });
         mixer.process_command(AudioCommand::StopAll);
-        assert!(mixer.sources.is_empty());
+        assert_eq!(mixer.sources.len(), 0);
     }
 
     #[test]
@@ -379,7 +379,7 @@ mod tests {
         });
         let cont = mixer.process_command(AudioCommand::Shutdown);
         assert!(!cont);
-        assert!(mixer.sources.is_empty());
+        assert_eq!(mixer.sources.len(), 0);
     }
 
     #[test]
@@ -462,7 +462,7 @@ mod tests {
         });
         let mut output = vec![0.0; 4];
         mixer.mix_into(&mut output, 1);
-        assert!(mixer.sources.is_empty());
+        assert_eq!(mixer.sources.len(), 0);
     }
 
     #[test]
