@@ -663,7 +663,7 @@ mod tests {
     #[test]
     fn empty_program() {
         let program = parse_source("").unwrap();
-        assert!(program.uses.is_empty());
+        assert_eq!(program.uses.len(), 0);
         assert!(program.constructor.is_none());
         assert!(program.meta.is_none());
         assert!(program.realtime.is_none());
@@ -689,7 +689,7 @@ mod tests {
         assert!(program.constructor.is_some());
         let block = program.constructor.unwrap();
         assert_eq!(block.kind, BlockKind::Constructor);
-        assert!(block.statements.is_empty());
+        assert_eq!(block.statements.len(), 0);
     }
 
     #[test]
@@ -1148,7 +1148,7 @@ realtime {
         let result = parse_source("constructor { sound 42 = load(\"f\"); }");
         assert!(result.is_err());
         let err = result.unwrap_err();
-        assert!(err.suggestions.is_empty());
+        assert_eq!(err.suggestions.len(), 0);
     }
 
     #[test]
@@ -1258,7 +1258,7 @@ realtime {
         let program = parse_source("meta { println; }").unwrap();
         let stmts = &program.meta.unwrap().statements;
         match &stmts[0] {
-            Statement::PrintLn(p) => assert!(p.parts.is_empty()),
+            Statement::PrintLn(p) => assert_eq!(p.parts.len(), 0),
             _ => panic!("expected PrintLn"),
         }
     }
