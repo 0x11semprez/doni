@@ -505,4 +505,32 @@ mod tests {
         let engine = AudioEngine::new().unwrap();
         drop(engine);
     }
+
+    #[test]
+    fn engine_start_on_headless() {
+        let mut engine = AudioEngine::new().unwrap();
+        // On headless/CI: start() returns error (no audio device).
+        // On desktop: start() succeeds. Either path is valid.
+        let _ = engine.start();
+    }
+
+    #[test]
+    fn engine_send_buffer_full() {
+        let mut engine = AudioEngine::new().unwrap();
+        // Fill ring buffer to capacity
+        for _ in 0..RING_BUFFER_CAPACITY {
+            let _ = engine.send(AudioCommand::StopAll);
+        }
+        // Next push should fail
+        let result = engine.send(AudioCommand::StopAll);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn mixer_empty_output() {
+        let mut mixer = MixerState::new();
+        let mut output = vec![0.0; 8];
+        mixer.mix_into(&mut output, 2);
+        assert!(output.iter().all(|&s| s == 0.0));
+    }
 }
