@@ -1,0 +1,12 @@
+// Purpose: Define error handling in Doni.
+
+// Situation: Load a song where path might be invalid.
+
+// Case 1: Panic on failure — program stops immediately
+sound callme = load("callme.wav").panic();
+
+// Case 2: Propagate error with ?? and provide message on failure
+sound callme = load("callme.wav")??.expect("the file didn't load");
+
+// Case 3: Propagate error with ?? only — caller handles it
+sound callme = load("callme.wav")??;
