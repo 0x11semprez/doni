@@ -9,7 +9,7 @@
 void processTrack() {
     sound track = load("beat.wav");
     track.reverb(0.4, 0.2);
-    println << track.getNumSamples();
+    println << track.numSamples();
 }
 // track is destroyed here — memory freed automatically
 
@@ -20,6 +20,6 @@ sound moved = original;
 
 // Case 3: Borrowing
 void printLength(const auto& s) {
-    println << s.getNumSamples();
+    println << s.numSamples();
 }
 // s borrows the value no ownership transfer, no copy
