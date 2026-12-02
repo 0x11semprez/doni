@@ -360,4 +360,68 @@ mod tests {
         let err_msg = format!("{}", result.unwrap_err());
         assert!(err_msg.contains("doni_effect_create"));
     }
+
+    #[test]
+    fn load_plugin_missing_destroy_symbol() {
+        let so_path = build_c_plugin("test_effect_missing_destroy.c");
+        let result = PluginLoader::load(&so_path);
+        assert!(result.is_err());
+        let err_msg = format!("{}", result.unwrap_err());
+        assert!(err_msg.contains("doni_effect_destroy"));
+    }
+
+    #[test]
+    fn load_plugin_missing_process_symbol() {
+        let so_path = build_c_plugin("test_effect_missing_process.c");
+        let result = PluginLoader::load(&so_path);
+        assert!(result.is_err());
+        let err_msg = format!("{}", result.unwrap_err());
+        assert!(err_msg.contains("doni_effect_process"));
+    }
+
+    #[test]
+    fn load_plugin_missing_set_param_symbol() {
+        let so_path = build_c_plugin("test_effect_missing_set_param.c");
+        let result = PluginLoader::load(&so_path);
+        assert!(result.is_err());
+        let err_msg = format!("{}", result.unwrap_err());
+        assert!(err_msg.contains("doni_effect_set_param"));
+    }
+
+    #[test]
+    fn plugin_debug_format() {
+        let so_path = build_test_plugin();
+        let plugin = PluginLoader::load(&so_path).expect("load test plugin");
+        let debug = format!("{plugin:?}");
+        assert!(debug.contains("EffectPlugin"));
+    }
+
+    #[test]
+    fn discover_default_plugin_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let plugin_dir = dir.path().join(".doni").join("plugins");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        std::fs::write(plugin_dir.join("test.so"), b"fake").unwrap();
+
+        let old_home = std::env::var("HOME").ok();
+        unsafe { std::env::set_var("HOME", dir.path()) };
+        let old_plugin = std::env::var("DONI_PLUGIN_PATH").ok();
+        unsafe { std::env::remove_var("DONI_PLUGIN_PATH") };
+
+        let plugins = PluginLoader::discover();
+        assert!(
+            plugins
+                .iter()
+                .any(|p| p.extension().is_some_and(|e| e == "so"))
+        );
+
+        match old_home {
+            Some(v) => unsafe { std::env::set_var("HOME", v) },
+            None => unsafe { std::env::remove_var("HOME") },
+        }
+        match old_plugin {
+            Some(v) => unsafe { std::env::set_var("DONI_PLUGIN_PATH", v) },
+            None => unsafe { std::env::remove_var("DONI_PLUGIN_PATH") },
+        }
+    }
 }
