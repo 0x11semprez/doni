@@ -5,11 +5,13 @@ use crate::parser::ast::{
     Program, Statement, TypeName, UseDecl, VarDecl,
 };
 
+#[derive(Debug)]
 pub struct Parser {
     tokens: Vec<Token>,
     current: usize,
 }
 
+#[allow(clippy::indexing_slicing)]
 impl Parser {
     pub const fn new(tokens: Vec<Token>) -> Self {
         Self { tokens, current: 0 }
@@ -626,6 +628,7 @@ impl Parser {
     }
 }
 
+#[allow(clippy::indexing_slicing)]
 fn levenshtein(a: &str, b: &str) -> usize {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
@@ -651,6 +654,14 @@ fn levenshtein(a: &str, b: &str) -> usize {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::print_stdout,
+    clippy::semicolon_inside_block
+)]
 mod tests {
     use super::*;
     use crate::lexer::Lexer;

@@ -1,6 +1,7 @@
 use crate::error::{DoniError, ErrorKind, SourceLocation};
 use crate::lexer::token::{Span, Token, TokenKind};
 
+#[derive(Debug)]
 pub struct Lexer {
     source: Vec<char>,
     tokens: Vec<Token>,
@@ -11,6 +12,7 @@ pub struct Lexer {
     start_column: usize,
 }
 
+#[allow(clippy::indexing_slicing)]
 impl Lexer {
     pub fn new(source: &str) -> Self {
         Self {
@@ -227,6 +229,14 @@ impl Lexer {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::print_stdout,
+    clippy::semicolon_inside_block
+)]
 mod tests {
     use super::*;
 

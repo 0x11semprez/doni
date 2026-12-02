@@ -132,6 +132,14 @@ impl fmt::Display for DoniError {
 impl std::error::Error for DoniError {}
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::print_stdout,
+    clippy::semicolon_inside_block
+)]
 mod tests {
     use super::*;
 
