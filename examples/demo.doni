@@ -2,27 +2,36 @@
 
 use std::audio
 use std::io
+use std::effects
 
-// Load two tracks
-sound drums = load("drums.wav")??.expect("drums not found");
-sound melody = load("melody.wav")??.expect("melody not found");
-
-// Inspect
-println << "drums samples: " << drums.getNumSamples();
-println << "melody samples: " << melody.getNumSamples();
-
-// Apply effects
-drums.gain(1.4);
-melody.reverb(0.6, 0.3);
-melody.gain(0.8);
-
-// Read samples
-vector<double> drumSamples = drums.getArraySamples();
-
-for (const auto& sample : drumSamples) {
-    print << sample.index() << ": " << sample;
+constructor {
+    // Load two tracks
+    sound drums = load("drums.wav")??.expect("drums not found");
+    sound melody = load("melody.wav")??.expect("melody not found");
 }
 
-// Play
-drums.play();
-melody.play();
+meta {
+    // Inspect
+    println << "drums samples: " << drums.numSamples();
+    println << "melody samples: " << melody.numSamples();
+    println << "drums bpm: " << drums.bpm();
+    println << "melody key: " << melody.key();
+
+    // Read samples
+    vector<double> drumSamples = drums.arraySamples();
+
+    for (const auto& sample : drumSamples) {
+        print << sample.index() << ": " << sample;
+    }
+}
+
+realtime {
+    // Apply effects
+    drums.gain(1.4);
+    melody.reverb(0.6, 0.3);
+    melody.gain(0.8);
+
+    // Play
+    drums.play();
+    melody.play();
+}
