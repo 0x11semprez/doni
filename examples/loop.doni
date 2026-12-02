@@ -3,8 +3,8 @@
 // Situation: Read all samples in a loaded sound.
 
 sound callme = load("callme.wav");
-double samples = callme.getNumSamples() - 1;
-vector<double> samplesArray = callme.getSamples();
+double samples = callme.numSamples() - 1;
+vector<double> samplesArray = callme.arraySamples();
 
 // Case 1: Range-based for with index
 // .index() returns position of current element
@@ -19,7 +19,7 @@ for (const auto& sample : samplesArray) {
 
 // Case 3: Basic for loop
 // If no step specified after last ";", defaults to i++
-for (int i = 0; i < callme.getNumSamples();) {
+for (int i = 0; i < callme.numSamples();) {
     println << samplesArray[i];
 }
 
