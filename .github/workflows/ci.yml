@@ -53,3 +53,16 @@ jobs:
       - name: Doc tests
         if: github.ref == 'refs/heads/main'
         run: cargo test --doc --verbose
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@cargo-llvm-cov
+
+      - name: Coverage report
+        run: |
+          cargo llvm-cov --summary-only 2>&1 | tee coverage.txt
+          LINE_COV=$(grep "TOTAL" coverage.txt | awk '{print $10}' | tr -d '%')
+          echo "Line coverage: ${LINE_COV}%"
+          if [ "$(echo "$LINE_COV < 90" | bc)" -eq 1 ]; then
+            echo "::error::Coverage ${LINE_COV}% is below 90% threshold"
+            exit 1
+          fi
