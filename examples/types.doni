@@ -1,0 +1,22 @@
+// Purpose: Define all primitive types in Doni.
+
+// Situation: Declare variables with different numeric and text types.
+
+// Case 1: Numbers
+
+// 32 bits
+int count = 42;
+float gain = 0.75;
+
+// 64 bits
+double position = 3.141592653589793;
+llfloat precise = 0.000000000001;
+llint bigCount = 9223372036854775807;
+
+// Case 2: Strings
+
+// String — variable size, memory allocated
+string name = "callme.wav";
+
+// String view — variable size, reference only, no allocation
+string view label = "reverb";
