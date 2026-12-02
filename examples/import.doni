@@ -1,0 +1,18 @@
+// Purpose: Define how imports and modules work in Doni.
+
+// Situation: Use standard library features and custom modules.
+
+// Case 1: Import from standard library
+// use statements don't end with ";"
+use std::io
+use std::audio
+
+// Case 2: Create and export a module
+// export statements don't end with ";"
+// In your module file:
+export module myEffects;
+
+// Case 3: Import a module
+// import statements don't end with ";"
+// In main.doni:
+import "myEffects"
