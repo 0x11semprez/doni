@@ -19,4 +19,21 @@ llint bigCount = 9223372036854775807;
 string name = "callme.wav";
 
 // String view — variable size, reference only, no allocation
-string view label = "reverb";
+string_view label = "reverb";
+
+// Case 3: Type inference and qualifiers
+
+// auto — compiler deduces type from right-hand side
+auto x = 42;           // deduced as int
+auto g = 0.75;         // deduced as float
+
+// const — immutable value, cannot be reassigned
+const float pi = 3.14159;
+
+// & — reference, alias to existing value, no copy
+float volume = 0.8;
+float& volRef = volume;   // volRef and volume share same memory
+
+// const auto& — immutable reference with deduced type
+// Used in loops and function params to avoid copies
+const auto& ref = label;  // deduced as const string_view&
