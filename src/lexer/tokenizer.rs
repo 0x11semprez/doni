@@ -81,10 +81,18 @@ impl Lexer {
                 self.advance();
                 self.add_token(TokenKind::DoubleColon);
             }
+            ':' => self.add_token(TokenKind::Colon),
             '<' if self.peek() == '<' => {
                 self.advance();
                 self.add_token(TokenKind::ShiftLeft);
             }
+            '<' => self.add_token(TokenKind::LessThan),
+            '>' => self.add_token(TokenKind::GreaterThan),
+            '?' if self.peek() == '?' => {
+                self.advance();
+                self.add_token(TokenKind::QuestionQuestion);
+            }
+            '&' => self.add_token(TokenKind::Ampersand),
             '/' if self.peek() == '/' => {
                 while !self.is_at_end() && self.peek() != '\n' {
                     self.advance();
@@ -505,5 +513,109 @@ mod tests {
             assert!(tokens.len() > 10);
             assert_eq!(tokens.last().unwrap().kind, TokenKind::Eof);
         }
+    }
+
+    #[test]
+    fn colon_token() {
+        let kinds = token_kinds("a : b");
+        assert_eq!(
+            kinds,
+            vec![
+                TokenKind::Identifier,
+                TokenKind::Colon,
+                TokenKind::Identifier,
+                TokenKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn less_than_and_greater_than() {
+        let kinds = token_kinds("vector<double>");
+        assert_eq!(
+            kinds,
+            vec![
+                TokenKind::Identifier,
+                TokenKind::LessThan,
+                TokenKind::Identifier,
+                TokenKind::GreaterThan,
+                TokenKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn question_question_operator() {
+        let kinds = token_kinds("load(\"f\")??");
+        assert_eq!(
+            kinds,
+            vec![
+                TokenKind::Load,
+                TokenKind::LeftParen,
+                TokenKind::StringLiteral,
+                TokenKind::RightParen,
+                TokenKind::QuestionQuestion,
+                TokenKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn ampersand_token() {
+        let kinds = token_kinds("const auto& x");
+        assert_eq!(
+            kinds,
+            vec![
+                TokenKind::Const,
+                TokenKind::Auto,
+                TokenKind::Ampersand,
+                TokenKind::Identifier,
+                TokenKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn for_const_auto_keywords() {
+        let kinds = token_kinds("for const auto");
+        assert_eq!(
+            kinds,
+            vec![
+                TokenKind::For,
+                TokenKind::Const,
+                TokenKind::Auto,
+                TokenKind::Eof
+            ]
+        );
+    }
+
+    #[test]
+    fn multiline_string() {
+        let tokens = lex("\"line1\nline2\"");
+        assert_eq!(tokens[0].kind, TokenKind::StringLiteral);
+    }
+
+    #[test]
+    fn single_question_mark_error() {
+        let result = Lexer::new("?").tokenize();
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn peek_at_end_returns_null() {
+        let tokens = lex("");
+        assert_eq!(tokens.len(), 1);
+        assert_eq!(tokens[0].kind, TokenKind::Eof);
+    }
+
+    #[test]
+    fn error_includes_source_line() {
+        let result = Lexer::new("valid @invalid").tokenize();
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(err.location.is_some());
+        let loc = err.location.unwrap();
+        assert!(loc.source_line.is_some());
+        assert!(loc.source_line.unwrap().contains("@invalid"));
     }
 }

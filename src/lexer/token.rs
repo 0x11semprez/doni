@@ -38,6 +38,9 @@ pub enum TokenKind {
     Music,
     Meta,
     Mut,
+    For,
+    Const,
+    Auto,
 
     // Literals
     StringLiteral,
@@ -48,12 +51,17 @@ pub enum TokenKind {
     Identifier,
 
     // Operators
-    DoubleColon, // ::
-    ShiftLeft,   // <<
-    Equals,      // =
-    Dot,         // .
-    Comma,       // ,
-    Semicolon,   // ;
+    DoubleColon,      // ::
+    Colon,            // :
+    ShiftLeft,        // <<
+    LessThan,         // <
+    GreaterThan,      // >
+    Equals,           // =
+    Dot,              // .
+    Comma,            // ,
+    Semicolon,        // ;
+    QuestionQuestion, // ??
+    Ampersand,        // &
 
     // Delimiters
     LeftParen,  // (
@@ -87,6 +95,9 @@ impl TokenKind {
             "music" => Some(Self::Music),
             "meta" => Some(Self::Meta),
             "mut" => Some(Self::Mut),
+            "for" => Some(Self::For),
+            "const" => Some(Self::Const),
+            "auto" => Some(Self::Auto),
             _ => None,
         }
     }
