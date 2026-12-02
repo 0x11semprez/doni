@@ -1,0 +1,217 @@
+use crate::error::{DoniError, ErrorKind};
+use libloading::{Library, Symbol};
+use std::ffi::CString;
+use std::path::{Path, PathBuf};
+
+type CreateFn = unsafe extern "C" fn() -> *mut std::ffi::c_void;
+type DestroyFn = unsafe extern "C" fn(*mut std::ffi::c_void);
+type ProcessFn = unsafe extern "C" fn(*mut std::ffi::c_void, *const f32, *mut f32, usize);
+type SetParamFn = unsafe extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_char, f32);
+
+pub struct EffectPlugin {
+    #[allow(dead_code)]
+    _library: Library,
+    instance: *mut std::ffi::c_void,
+    destroy_fn: DestroyFn,
+    process_fn: ProcessFn,
+    set_param_fn: SetParamFn,
+}
+
+// Plugin instance is managed by C++ code with explicit lifecycle
+unsafe impl Send for EffectPlugin {}
+
+impl EffectPlugin {
+    /// Process audio buffer through this effect.
+    pub fn process(&self, input: &[f32], output: &mut [f32]) {
+        assert_eq!(
+            input.len(),
+            output.len(),
+            "input and output buffer size mismatch"
+        );
+        // SAFETY: instance was created by the plugin's create function,
+        // process_fn is loaded from the same library, and buffer pointers
+        // are valid for their stated lengths
+        unsafe {
+            (self.process_fn)(
+                self.instance,
+                input.as_ptr(),
+                output.as_mut_ptr(),
+                input.len(),
+            );
+        }
+    }
+
+    /// Set a named parameter on this effect.
+    pub fn set_param(&self, name: &str, value: f32) -> Result<(), DoniError> {
+        let c_name = CString::new(name).map_err(|_| {
+            DoniError::new(ErrorKind::Plugin, format!("invalid parameter name: {name}"))
+        })?;
+        // SAFETY: instance is valid, c_name is null-terminated
+        unsafe {
+            (self.set_param_fn)(self.instance, c_name.as_ptr(), value);
+        }
+        Ok(())
+    }
+}
+
+impl Drop for EffectPlugin {
+    fn drop(&mut self) {
+        // SAFETY: instance was created by the plugin and must be destroyed by it
+        unsafe {
+            (self.destroy_fn)(self.instance);
+        }
+    }
+}
+
+pub struct PluginLoader;
+
+impl PluginLoader {
+    /// Load effect plugin from shared library path.
+    pub fn load(path: &Path) -> Result<EffectPlugin, DoniError> {
+        // SAFETY: loading a dynamic library — caller must ensure the .so/.dylib
+        // is a valid doni effect plugin
+        let library = unsafe { Library::new(path) }.map_err(|e| {
+            DoniError::new(
+                ErrorKind::Plugin,
+                format!("failed to load plugin '{}': {e}", path.display()),
+            )
+        })?;
+
+        // SAFETY: we load known symbol names with known signatures from doni plugins
+        unsafe {
+            let create: Symbol<CreateFn> = library.get(b"doni_effect_create").map_err(|e| {
+                DoniError::new(
+                    ErrorKind::Plugin,
+                    format!("missing doni_effect_create: {e}"),
+                )
+            })?;
+            let destroy: Symbol<DestroyFn> = library.get(b"doni_effect_destroy").map_err(|e| {
+                DoniError::new(
+                    ErrorKind::Plugin,
+                    format!("missing doni_effect_destroy: {e}"),
+                )
+            })?;
+            let process: Symbol<ProcessFn> = library.get(b"doni_effect_process").map_err(|e| {
+                DoniError::new(
+                    ErrorKind::Plugin,
+                    format!("missing doni_effect_process: {e}"),
+                )
+            })?;
+            let set_param: Symbol<SetParamFn> =
+                library.get(b"doni_effect_set_param").map_err(|e| {
+                    DoniError::new(
+                        ErrorKind::Plugin,
+                        format!("missing doni_effect_set_param: {e}"),
+                    )
+                })?;
+
+            let destroy_fn = *destroy;
+            let process_fn = *process;
+            let set_param_fn = *set_param;
+
+            let instance = create();
+            if instance.is_null() {
+                return Err(DoniError::new(
+                    ErrorKind::Plugin,
+                    "plugin create returned null",
+                ));
+            }
+
+            Ok(EffectPlugin {
+                _library: library,
+                instance,
+                destroy_fn,
+                process_fn,
+                set_param_fn,
+            })
+        }
+    }
+
+    /// Discover plugins from default paths and `DONI_PLUGIN_PATH` env var.
+    pub fn discover() -> Vec<PathBuf> {
+        let mut paths = Vec::new();
+
+        // Default plugin directory
+        if let Some(home) = dirs_path() {
+            let default_dir = home.join(".doni").join("plugins");
+            if default_dir.is_dir() {
+                collect_plugins(&default_dir, &mut paths);
+            }
+        }
+
+        // DONI_PLUGIN_PATH env var
+        if let Ok(plugin_path) = std::env::var("DONI_PLUGIN_PATH") {
+            for dir in plugin_path.split(':') {
+                let dir = Path::new(dir);
+                if dir.is_dir() {
+                    collect_plugins(dir, &mut paths);
+                }
+            }
+        }
+
+        paths
+    }
+}
+
+fn dirs_path() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
+
+fn collect_plugins(dir: &Path, paths: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if let Some(ext) = path.extension()
+            && (ext == "so" || ext == "dylib" || ext == "dll")
+        {
+            paths.push(path);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_nonexistent_plugin_returns_error() {
+        let result = PluginLoader::load(Path::new("/nonexistent/plugin.so"));
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn discover_returns_vec() {
+        let plugins = PluginLoader::discover();
+        // May be empty, but should not panic
+        assert!(plugins.len() < 10000);
+    }
+
+    #[test]
+    fn collect_plugins_from_empty_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths = Vec::new();
+        collect_plugins(dir.path(), &mut paths);
+        assert_eq!(paths.len(), 0);
+    }
+
+    #[test]
+    fn collect_plugins_finds_so_files() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("reverb.so"), b"fake").unwrap();
+        std::fs::write(dir.path().join("delay.dylib"), b"fake").unwrap();
+        std::fs::write(dir.path().join("readme.txt"), b"not a plugin").unwrap();
+
+        let mut paths = Vec::new();
+        collect_plugins(dir.path(), &mut paths);
+        assert_eq!(paths.len(), 2);
+    }
+
+    #[test]
+    fn collect_plugins_ignores_nonexistent_dir() {
+        let mut paths = Vec::new();
+        collect_plugins(Path::new("/nonexistent/dir"), &mut paths);
+        assert_eq!(paths.len(), 0);
+    }
+}
