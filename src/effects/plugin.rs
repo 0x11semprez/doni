@@ -253,7 +253,7 @@ mod tests {
     fn build_test_plugin() -> PathBuf {
         let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let c_src = manifest_dir.join("tests/fixtures/test_effect.c");
-        let out_dir = tempfile::tempdir().unwrap().into_path();
+        let out_dir = tempfile::tempdir().unwrap().keep();
         let so_path = out_dir.join("libtest_effect.so");
 
         let status = std::process::Command::new("cc")
@@ -326,7 +326,7 @@ mod tests {
     fn build_c_plugin(c_file: &str) -> PathBuf {
         let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let c_src = manifest_dir.join(format!("tests/fixtures/{c_file}"));
-        let out_dir = tempfile::tempdir().unwrap().into_path();
+        let out_dir = tempfile::tempdir().unwrap().keep();
         let so_path = out_dir.join(format!("lib{c_file}.so"));
 
         let status = std::process::Command::new("cc")
