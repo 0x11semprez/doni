@@ -12,6 +12,6 @@ ring_buffer<float> audioBuffer;
 // Case 3: Buffer — raw contiguous memory block
 buffer<double> rawData;
 
-// Case 4: Song — built-in structure created by load(), contains all sample data and metadata
+// Case 4: Sound — built-in structure created by load(), contains all sample data and metadata
 sound track = load("callme.wav");
-// song holds: samples, sample rate, channels, duration, format
+// sound holds: samples, sample rate, channels, duration, format
