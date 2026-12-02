@@ -211,4 +211,30 @@ mod tests {
         assert_eq!(err.suggestions.len(), 1);
         assert!(err.location.is_some());
     }
+
+    #[test]
+    fn display_repl_location_with_source() {
+        let err = DoniError::new(ErrorKind::Syntax, "bad").with_location(SourceLocation {
+            line: 1,
+            column: 3,
+            file: None,
+            source_line: Some("  @bad".to_string()),
+        });
+        let output = format!("{err}");
+        assert!(output.contains("<repl>:1:3"));
+        assert!(output.contains("@bad"));
+    }
+
+    #[test]
+    fn display_suggestion_with_replacement() {
+        let err = DoniError::new(ErrorKind::Syntax, "typo")
+            .with_suggestion(Suggestion {
+                message: "did you mean 'play'?".to_string(),
+                replacement: Some("play".to_string()),
+            })
+            .with_context("in expression");
+        let output = format!("{err}");
+        assert!(output.contains("play"));
+        assert!(output.contains("in expression"));
+    }
 }
