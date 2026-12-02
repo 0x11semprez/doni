@@ -17,6 +17,14 @@ pub struct EffectPlugin {
     set_param_fn: SetParamFn,
 }
 
+impl std::fmt::Debug for EffectPlugin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EffectPlugin")
+            .field("instance", &self.instance)
+            .finish_non_exhaustive()
+    }
+}
+
 // Plugin instance is managed by C++ code with explicit lifecycle
 unsafe impl Send for EffectPlugin {}
 
@@ -313,5 +321,43 @@ mod tests {
         std::fs::write(&fake_so, b"not a real shared library").unwrap();
         let result = PluginLoader::load(&fake_so);
         assert!(result.is_err());
+    }
+
+    fn build_c_plugin(c_file: &str) -> PathBuf {
+        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let c_src = manifest_dir.join(format!("tests/fixtures/{c_file}"));
+        let out_dir = tempfile::tempdir().unwrap().into_path();
+        let so_path = out_dir.join(format!("lib{c_file}.so"));
+
+        let status = std::process::Command::new("cc")
+            .args([
+                "-shared",
+                "-fPIC",
+                "-o",
+                so_path.to_str().unwrap(),
+                c_src.to_str().unwrap(),
+            ])
+            .status()
+            .expect("cc compiler needed for test");
+        assert!(status.success(), "failed to compile {c_file}");
+        so_path
+    }
+
+    #[test]
+    fn load_plugin_null_create_returns_error() {
+        let so_path = build_c_plugin("test_effect_null.c");
+        let result = PluginLoader::load(&so_path);
+        assert!(result.is_err());
+        let err_msg = format!("{}", result.unwrap_err());
+        assert!(err_msg.contains("null"));
+    }
+
+    #[test]
+    fn load_plugin_missing_create_symbol() {
+        let so_path = build_c_plugin("test_effect_missing_create.c");
+        let result = PluginLoader::load(&so_path);
+        assert!(result.is_err());
+        let err_msg = format!("{}", result.unwrap_err());
+        assert!(err_msg.contains("doni_effect_create"));
     }
 }
