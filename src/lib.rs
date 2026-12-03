@@ -1,5 +1,6 @@
 pub mod analysis;
 pub mod audio;
+pub mod cli;
 pub mod effects;
 pub mod error;
 pub mod interpreter;

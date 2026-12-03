@@ -1,4 +1,145 @@
-#[allow(clippy::print_stdout)]
-fn main() {
-    println!("doni v{}", env!("CARGO_PKG_VERSION"));
+use doni::cli::{Action, Cli};
+use doni::interpreter::{Interpreter, VecSink};
+use doni::lexer::Lexer;
+use doni::parser::parse::Parser;
+use std::process::ExitCode;
+
+#[allow(clippy::print_stdout, clippy::print_stderr)]
+fn main() -> ExitCode {
+    let cli = match Cli::parse_from(std::env::args().skip(1)) {
+        Ok(cli) => cli,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            eprintln!("Run 'doni --help' for usage.");
+            return ExitCode::from(2);
+        }
+    };
+
+    match cli.action {
+        Action::Version => {
+            println!("doni v{}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        Action::Help => {
+            println!("{}", Cli::help_text());
+            ExitCode::SUCCESS
+        }
+        Action::RunFile(path) => run_file(&path),
+        Action::Eval(code) => run_source(&code, "<eval>"),
+        Action::DumpTokens(path) => dump_tokens(&path),
+        Action::DumpAst(path) => dump_ast(&path),
+        Action::Repl => {
+            println!("doni v{}", env!("CARGO_PKG_VERSION"));
+            println!("REPL not yet available. Run 'doni --help' for other options.");
+            ExitCode::SUCCESS
+        }
+    }
+}
+
+#[allow(clippy::print_stdout, clippy::print_stderr)]
+fn run_file(path: &std::path::Path) -> ExitCode {
+    let source = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: cannot read '{}': {e}", path.display());
+            return ExitCode::from(1);
+        }
+    };
+    run_source(&source, &path.display().to_string())
+}
+
+#[allow(clippy::print_stdout, clippy::print_stderr)]
+fn run_source(source: &str, _label: &str) -> ExitCode {
+    let mut lexer = Lexer::new(source);
+    let tokens = match lexer.tokenize() {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(1);
+        }
+    };
+
+    let mut parser = Parser::new(tokens);
+    let program = match parser.parse() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(1);
+        }
+    };
+
+    let sink = VecSink::default();
+    let mut interp = Interpreter::new(sink);
+    match interp.run(&program) {
+        Ok(_) => {
+            for line in &interp.output().lines {
+                println!("{line}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[allow(clippy::print_stdout, clippy::print_stderr)]
+fn dump_tokens(path: &std::path::Path) -> ExitCode {
+    let source = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: cannot read '{}': {e}", path.display());
+            return ExitCode::from(1);
+        }
+    };
+
+    let mut lexer = Lexer::new(&source);
+    match lexer.tokenize() {
+        Ok(tokens) => {
+            for tok in &tokens {
+                println!(
+                    "{}:{} {:?} {:?}",
+                    tok.span.line, tok.span.column, tok.kind, tok.lexeme
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[allow(clippy::print_stdout, clippy::print_stderr)]
+fn dump_ast(path: &std::path::Path) -> ExitCode {
+    let source = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: cannot read '{}': {e}", path.display());
+            return ExitCode::from(1);
+        }
+    };
+
+    let mut lexer = Lexer::new(&source);
+    let tokens = match lexer.tokenize() {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(1);
+        }
+    };
+
+    let mut parser = Parser::new(tokens);
+    match parser.parse() {
+        Ok(program) => {
+            println!("{program:#?}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::from(1)
+        }
+    }
 }
