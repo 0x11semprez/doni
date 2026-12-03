@@ -385,16 +385,9 @@ impl EqEffect {
         let (sin_w0, cos_w0) = w0.sin_cos();
         let alpha = sin_w0 / (2.0 * q);
 
+        // `alpha` and `a` are both positive after the clamps above, so `a0`
+        // is always greater than 1 and the divisions below are safe.
         let a0 = 1.0 + alpha / a;
-        // Avoid division by zero
-        if a0.abs() < f32::EPSILON {
-            self.b0 = 1.0;
-            self.b1 = 0.0;
-            self.b2 = 0.0;
-            self.a1 = 0.0;
-            self.a2 = 0.0;
-            return;
-        }
 
         self.b0 = alpha.mul_add(a, 1.0) / a0;
         self.b1 = (-2.0 * cos_w0) / a0;
@@ -449,6 +442,7 @@ impl Effect for EqEffect {
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -843,5 +837,46 @@ mod tests {
             fx.process(&input, &mut output);
             // Just verify no panic
         }
+    }
+
+    #[test]
+    fn delay_with_zero_rate_outputs_silence() {
+        let mut d = DelayEffect::new(0);
+        let mut out = [1.0_f32; 4];
+        d.process(&[0.5; 4], &mut out);
+        assert!(out.iter().all(|&s| s == 0.0));
+    }
+
+    #[test]
+    fn delay_tolerates_out_of_range_write_position() {
+        let mut d = DelayEffect::new(4);
+        d.write_pos = d.buffer.len();
+        let mut out = [0.0_f32; 2];
+        d.process(&[1.0, 1.0], &mut out);
+        assert!(d.write_pos < d.buffer.len());
+    }
+
+    #[test]
+    fn filters_tolerate_out_of_range_position() {
+        let mut comb = CombFilter::new(2, 0.5, 0.5);
+        comb.pos = 7;
+        assert!(comb.process_sample(1.0).abs() < f32::EPSILON);
+        assert!(comb.pos < comb.buffer.len());
+
+        let mut ap = AllPassFilter::new(2);
+        ap.pos = 7;
+        assert!((ap.process_sample(1.0) + 1.0).abs() < f32::EPSILON);
+        assert!(ap.pos < ap.buffer.len());
+    }
+
+    #[test]
+    fn reverb_room_size_sets_comb_feedback() {
+        let mut r = ReverbEffect::new(44_100);
+        r.set_param("room_size", 2.0);
+        assert!(
+            r.combs
+                .iter()
+                .all(|c| (c.feedback - 1.0).abs() < f32::EPSILON)
+        );
     }
 }

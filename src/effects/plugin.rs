@@ -1,6 +1,6 @@
 use crate::error::{DoniError, ErrorKind};
 use libloading::{Library, Symbol};
-use std::ffi::CString;
+use std::ffi::{CString, OsStr};
 use std::path::{Path, PathBuf};
 
 type CreateFn = unsafe extern "C" fn() -> *mut std::ffi::c_void;
@@ -140,28 +140,24 @@ impl PluginLoader {
 
     /// Discover plugins from default paths and `DONI_PLUGIN_PATH` env var.
     pub fn discover() -> Vec<PathBuf> {
-        let mut paths = Vec::new();
-
-        // Default plugin directory
-        if let Some(home) = dirs_path() {
-            let default_dir = home.join(".doni").join("plugins");
-            if default_dir.is_dir() {
-                collect_plugins(&default_dir, &mut paths);
-            }
-        }
-
-        // DONI_PLUGIN_PATH env var
-        if let Ok(plugin_path) = std::env::var("DONI_PLUGIN_PATH") {
-            for dir in plugin_path.split(':') {
-                let dir = Path::new(dir);
-                if dir.is_dir() {
-                    collect_plugins(dir, &mut paths);
-                }
-            }
-        }
-
-        paths
+        let home = dirs_path();
+        let plugin_path = std::env::var_os("DONI_PLUGIN_PATH");
+        discover_in(home.as_deref(), plugin_path.as_deref())
     }
+}
+
+/// Plugins in `<home>/.doni/plugins` followed by each directory of
+/// `plugin_path` (`:`-separated, `;` on Windows). Missing directories are
+/// skipped.
+fn discover_in(home: Option<&Path>, plugin_path: Option<&OsStr>) -> Vec<PathBuf> {
+    let default_dir = home.map(|h| h.join(".doni").join("plugins"));
+    let extra = plugin_path.into_iter().flat_map(std::env::split_paths);
+
+    let mut paths = Vec::new();
+    for dir in default_dir.into_iter().chain(extra) {
+        collect_plugins(&dir, &mut paths);
+    }
+    paths
 }
 
 fn dirs_path() -> Option<PathBuf> {
@@ -183,6 +179,7 @@ fn collect_plugins(dir: &Path, paths: &mut Vec<PathBuf>) {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -509,5 +506,31 @@ mod tests {
         let err = result.unwrap_err();
         assert_eq!(err.kind, ErrorKind::Plugin);
         assert!(err.message.contains("/no/such/plugin.so"));
+    }
+
+    #[test]
+    fn discover_in_reads_home_and_extra_dirs() {
+        let home = tempfile::tempdir().unwrap();
+        let default_dir = home.path().join(".doni").join("plugins");
+        std::fs::create_dir_all(&default_dir).unwrap();
+        std::fs::write(default_dir.join("a.so"), b"").unwrap();
+
+        let extra = tempfile::tempdir().unwrap();
+        std::fs::write(extra.path().join("b.dylib"), b"").unwrap();
+        std::fs::write(extra.path().join("notes.txt"), b"").unwrap();
+
+        let plugin_path =
+            std::env::join_paths([Path::new("/nonexistent/doni"), extra.path()]).unwrap();
+        let found = discover_in(Some(home.path()), Some(&plugin_path));
+        let names: Vec<_> = found
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["a.so", "b.dylib"]);
+    }
+
+    #[test]
+    fn discover_in_without_any_dirs_is_empty() {
+        assert_eq!(discover_in(None, None), Vec::<PathBuf>::new());
     }
 }

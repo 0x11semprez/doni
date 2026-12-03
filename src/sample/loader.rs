@@ -1,8 +1,9 @@
 use crate::error::{DoniError, ErrorKind};
 use std::path::Path;
 use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::DecoderOptions;
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::codecs::{CodecParameters, Decoder, DecoderOptions};
+use symphonia::core::errors::{Error as SymphoniaError, Result as SymphoniaResult};
+use symphonia::core::formats::{FormatOptions, FormatReader, Packet, Track};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
@@ -52,83 +53,95 @@ impl SampleLoader {
                 )
             })?;
 
-        let mut format = probed.format;
+        decode_all(probed.format)
+    }
+}
 
-        let track = format.default_track().ok_or_else(|| {
-            DoniError::new(ErrorKind::SampleLoad, "no audio tracks found in file")
-        })?;
+/// Decode every packet of the default track into interleaved f32 samples.
+fn decode_all(mut format: Box<dyn FormatReader>) -> Result<Sample, DoniError> {
+    let (track_id, sample_rate, channels, params) = track_info(format.default_track())?;
+    let mut decoder = make_decoder(&params)?;
 
-        let sample_rate = track
-            .codec_params
-            .sample_rate
-            .ok_or_else(|| DoniError::new(ErrorKind::SampleLoad, "unknown sample rate"))?;
-
-        let channels = track.codec_params.channels.map_or(1, |c| c.count() as u16);
-
-        let track_id = track.id;
-
-        let mut decoder = symphonia::default::get_codecs()
-            .make(&track.codec_params, &DecoderOptions::default())
-            .map_err(|e| {
-                DoniError::new(
-                    ErrorKind::SampleLoad,
-                    format!("failed to create decoder: {e}"),
-                )
-            })?;
-
-        let mut all_samples: Vec<f32> = Vec::new();
-
-        loop {
-            let packet = match format.next_packet() {
-                Ok(packet) => packet,
-                Err(symphonia::core::errors::Error::IoError(ref e))
-                    if e.kind() == std::io::ErrorKind::UnexpectedEof =>
-                {
-                    break;
-                }
-                Err(e) => {
-                    return Err(DoniError::new(
-                        ErrorKind::SampleLoad,
-                        format!("error reading packet: {e}"),
-                    ));
-                }
-            };
-
-            if packet.track_id() != track_id {
-                continue;
-            }
-
-            let decoded = decoder
-                .decode(&packet)
-                .map_err(|e| DoniError::new(ErrorKind::SampleLoad, format!("decode error: {e}")))?;
-
-            let spec = *decoded.spec();
-            let mut sample_buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
-            sample_buf.copy_interleaved_ref(decoded);
-            all_samples.extend_from_slice(sample_buf.samples());
-        }
-
-        let total_frames = if channels > 0 {
-            all_samples.len() / channels as usize
-        } else {
-            0
-        };
-        let duration_secs = if sample_rate > 0 {
-            total_frames as f64 / f64::from(sample_rate)
-        } else {
-            0.0
-        };
-
-        Ok(Sample {
-            data: all_samples,
+    collect_packets(
+        &mut || format.next_packet(),
+        &mut |packet| decode_interleaved(decoder.as_mut(), packet),
+        track_id,
+    )
+    .map(|data| {
+        // `track_info` guarantees a non-zero rate and at least one channel.
+        let total_frames = data.len() / usize::from(channels);
+        Sample {
+            duration_secs: total_frames as f64 / f64::from(sample_rate),
+            data,
             sample_rate,
             channels,
-            duration_secs,
+        }
+    })
+}
+
+/// Id, sample rate, channel count and codec parameters of a track.
+fn track_info(track: Option<&Track>) -> Result<(u32, u32, u16, CodecParameters), DoniError> {
+    let track = track
+        .ok_or_else(|| DoniError::new(ErrorKind::SampleLoad, "no audio tracks found in file"))?;
+    let params = &track.codec_params;
+    let sample_rate = params
+        .sample_rate
+        .filter(|&rate| rate > 0)
+        .ok_or_else(|| DoniError::new(ErrorKind::SampleLoad, "unknown sample rate"))?;
+    let channels = params.channels.map_or(1, |c| c.count() as u16).max(1);
+    Ok((track.id, sample_rate, channels, params.clone()))
+}
+
+fn make_decoder(params: &CodecParameters) -> Result<Box<dyn Decoder>, DoniError> {
+    symphonia::default::get_codecs()
+        .make(params, &DecoderOptions::default())
+        .map_err(|e| {
+            DoniError::new(
+                ErrorKind::SampleLoad,
+                format!("failed to create decoder: {e}"),
+            )
         })
+}
+
+fn decode_interleaved(decoder: &mut dyn Decoder, packet: &Packet) -> SymphoniaResult<Vec<f32>> {
+    let decoded = decoder.decode(packet)?;
+    let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, *decoded.spec());
+    buf.copy_interleaved_ref(decoded);
+    Ok(buf.samples().to_vec())
+}
+
+/// Pull packets until end of stream, decoding those that belong to
+/// `track_id`. A clean end of file stops the loop; any other error fails.
+fn collect_packets(
+    next: &mut dyn FnMut() -> SymphoniaResult<Packet>,
+    decode: &mut dyn FnMut(&Packet) -> SymphoniaResult<Vec<f32>>,
+    track_id: u32,
+) -> Result<Vec<f32>, DoniError> {
+    let mut samples = Vec::new();
+    loop {
+        let packet = match next() {
+            Ok(packet) => packet,
+            Err(SymphoniaError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                return Ok(samples);
+            }
+            Err(e) => {
+                return Err(DoniError::new(
+                    ErrorKind::SampleLoad,
+                    format!("error reading packet: {e}"),
+                ));
+            }
+        };
+        if packet.track_id() != track_id {
+            continue;
+        }
+        let decoded = decode(&packet)
+            .map_err(|e| DoniError::new(ErrorKind::SampleLoad, format!("decode error: {e}")))?;
+        samples.extend_from_slice(&decoded);
     }
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -409,5 +422,91 @@ mod tests {
             Ok(s) => assert_eq!(s.data.len(), 0),
             Err(e) => assert_eq!(e.kind, ErrorKind::SampleLoad),
         }
+    }
+
+    fn packet(track_id: u32) -> Packet {
+        Packet::new_from_slice(track_id, 0, 1, &[])
+    }
+
+    fn eof() -> SymphoniaError {
+        SymphoniaError::IoError(std::io::Error::from(std::io::ErrorKind::UnexpectedEof))
+    }
+
+    #[test]
+    fn track_info_requires_a_track() {
+        let err = track_info(None).unwrap_err();
+        assert!(err.message.contains("no audio tracks"));
+    }
+
+    #[test]
+    fn track_info_requires_a_sample_rate() {
+        let track = Track::new(0, CodecParameters::new());
+        let err = track_info(Some(&track)).unwrap_err();
+        assert!(err.message.contains("unknown sample rate"));
+    }
+
+    #[test]
+    fn track_info_defaults_to_one_channel() {
+        let mut params = CodecParameters::new();
+        params.with_sample_rate(8000);
+        let track = Track::new(3, params);
+        let (id, rate, channels, _) = track_info(Some(&track)).unwrap();
+        assert_eq!((id, rate, channels), (3, 8000, 1));
+    }
+
+    #[test]
+    fn make_decoder_rejects_unknown_codec() {
+        let Err(err) = make_decoder(&CodecParameters::new()) else {
+            panic!("unknown codec must fail");
+        };
+        assert!(err.message.contains("failed to create decoder"));
+    }
+
+    #[test]
+    fn collect_packets_skips_other_tracks() {
+        let mut packets = vec![Ok(packet(1)), Ok(packet(2)), Ok(packet(1)), Err(eof())].into_iter();
+        let samples = collect_packets(
+            &mut || packets.next().unwrap(),
+            &mut |p| {
+                assert_eq!(p.track_id(), 1);
+                Ok(vec![0.5])
+            },
+            1,
+        )
+        .unwrap();
+        assert_eq!(samples, [0.5, 0.5]);
+    }
+
+    #[test]
+    fn collect_packets_reports_read_errors() {
+        let err = collect_packets(
+            &mut || Err(SymphoniaError::DecodeError("broken container")),
+            &mut |_| Ok(Vec::new()),
+            0,
+        )
+        .unwrap_err();
+        assert!(err.message.contains("error reading packet"));
+    }
+
+    #[test]
+    fn collect_packets_reports_decode_errors() {
+        let err = collect_packets(
+            &mut || Ok(packet(0)),
+            &mut |_| Err(SymphoniaError::DecodeError("bad frame")),
+            0,
+        )
+        .unwrap_err();
+        assert!(err.message.contains("decode error"));
+    }
+
+    #[test]
+    fn collect_packets_reports_non_eof_io_errors() {
+        let err = collect_packets(
+            &mut || Err(SymphoniaError::IoError(std::io::Error::other("disk gone"))),
+            &mut |_| Ok(Vec::new()),
+            0,
+        )
+        .unwrap_err();
+        assert!(err.message.contains("disk gone"));
     }
 }

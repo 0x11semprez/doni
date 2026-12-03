@@ -45,24 +45,18 @@ fn resolve_path(path_str: &str, base_dir: Option<&Path>) -> PathBuf {
 }
 
 fn eval_load(args: &[Value], base_dir: Option<&Path>) -> Result<Value, DoniError> {
-    if args.len() != 1 {
-        return Err(DoniError::new(
-            ErrorKind::Runtime,
-            format!("load() takes 1 argument, got {}", args.len()),
-        ));
-    }
-    let path_str = match args.first() {
-        Some(Value::String(s)) => s.clone(),
-        Some(other) => {
+    let path_str = match args {
+        [Value::String(s)] => s.clone(),
+        [other] => {
             return Err(DoniError::new(
                 ErrorKind::Runtime,
                 format!("load() expected string path, got {}", other.type_name()),
             ));
         }
-        None => {
+        _ => {
             return Err(DoniError::new(
                 ErrorKind::Runtime,
-                "load() requires a path argument",
+                format!("load() takes 1 argument, got {}", args.len()),
             ));
         }
     };
@@ -84,22 +78,14 @@ fn eval_load(args: &[Value], base_dir: Option<&Path>) -> Result<Value, DoniError
 }
 
 fn eval_info(args: &[Value]) -> Result<Value, DoniError> {
-    if args.len() != 1 {
-        return Err(DoniError::new(
-            ErrorKind::Runtime,
-            format!("info() takes 1 argument, got {}", args.len()),
-        ));
-    }
-    match args.first() {
-        Some(Value::Sound { sample, .. }) => {
+    match args {
+        [Value::Sound { sample, .. }] => {
             let info = analysis::analyze(sample);
             let key_str = info
                 .key
                 .as_ref()
                 .map_or_else(|| "unknown".to_string(), ToString::to_string);
-            let bpm_str = info
-                .bpm
-                .map_or_else(|| "unknown".to_string(), |b| format!("{b:.1}"));
+            let bpm_str = bpm_label(info.bpm);
             let summary = format!(
                 "rate={} ch={} dur={:.2}s frames={} peak={:.4} rms={:.4} bpm={} key={}",
                 info.sample_rate,
@@ -113,15 +99,19 @@ fn eval_info(args: &[Value]) -> Result<Value, DoniError> {
             );
             Ok(Value::String(summary))
         }
-        Some(other) => Err(DoniError::new(
+        [other] => Err(DoniError::new(
             ErrorKind::Runtime,
             format!("info() expected Sound, got {}", other.type_name()),
         )),
-        None => Err(DoniError::new(
+        _ => Err(DoniError::new(
             ErrorKind::Runtime,
-            "info() requires a sound argument",
+            format!("info() takes 1 argument, got {}", args.len()),
         )),
     }
+}
+
+fn bpm_label(bpm: Option<f64>) -> String {
+    bpm.map_or_else(|| "unknown".to_string(), |b| format!("{b:.1}"))
 }
 
 fn eval_plugin_list(args: &[Value]) -> Result<Value, DoniError> {
@@ -131,59 +121,61 @@ fn eval_plugin_list(args: &[Value]) -> Result<Value, DoniError> {
             format!("plugin_list() takes 0 arguments, got {}", args.len()),
         ));
     }
-    let paths = PluginLoader::discover();
-    let names: Vec<String> = paths
-        .iter()
-        .filter_map(|p| {
-            p.file_stem()
-                .and_then(|s| s.to_str())
-                .map(|s| s.strip_prefix("lib").unwrap_or(s).to_string())
-        })
-        .collect();
+    let names = plugin_names(&PluginLoader::discover());
     Ok(Value::String(names.join(", ")))
 }
 
 fn eval_plugin_path(args: &[Value]) -> Result<Value, DoniError> {
-    if args.len() != 1 {
-        return Err(DoniError::new(
-            ErrorKind::Runtime,
-            format!("plugin_path() takes 1 argument (name), got {}", args.len()),
-        ));
-    }
-    let name = match args.first() {
-        Some(Value::String(s)) => s,
-        Some(other) => {
+    let name = match args {
+        [Value::String(s)] => s,
+        [other] => {
             return Err(DoniError::new(
                 ErrorKind::Runtime,
                 format!("plugin_path() expected string, got {}", other.type_name()),
             ));
         }
-        None => {
+        _ => {
             return Err(DoniError::new(
                 ErrorKind::Runtime,
-                "plugin_path() requires a name argument",
+                format!("plugin_path() takes 1 argument (name), got {}", args.len()),
             ));
         }
     };
 
-    let paths = PluginLoader::discover();
-    let found = paths.iter().find(|p| {
-        p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| {
-            let stem = s.strip_prefix("lib").unwrap_or(s);
-            stem == name.as_str()
-        })
-    });
+    plugin_path_value(&PluginLoader::discover(), name)
+}
 
-    match found {
-        Some(path) => Ok(Value::String(path.display().to_string())),
-        None => Err(DoniError::new(
-            ErrorKind::Plugin,
-            format!("plugin '{name}' not found in search paths"),
-        )),
-    }
+fn plugin_path_value(paths: &[PathBuf], name: &str) -> Result<Value, DoniError> {
+    find_plugin(paths, name)
+        .map(|path| Value::String(path.display().to_string()))
+        .ok_or_else(|| {
+            DoniError::new(
+                ErrorKind::Plugin,
+                format!("plugin '{name}' not found in search paths"),
+            )
+        })
+}
+
+fn plugin_names(paths: &[PathBuf]) -> Vec<String> {
+    paths
+        .iter()
+        .filter_map(|p| plugin_name(p))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Plugin name from its file: `libreverb.so` and `reverb.dylib` are both `reverb`.
+fn plugin_name(path: &Path) -> Option<&str> {
+    let stem = path.file_stem()?.to_str()?;
+    Some(stem.strip_prefix("lib").unwrap_or(stem))
+}
+
+fn find_plugin<'a>(paths: &'a [PathBuf], name: &str) -> Option<&'a PathBuf> {
+    paths.iter().find(|p| plugin_name(p) == Some(name))
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -312,5 +304,67 @@ mod tests {
         assert!(n.contains(&"info"));
         assert!(n.contains(&"plugin_list"));
         assert!(n.contains(&"plugin_path"));
+    }
+
+    #[test]
+    fn load_real_file_relative_to_base_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 8000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(dir.path().join("a.wav"), spec).unwrap();
+        writer.write_sample(0_i16).unwrap();
+        writer.finalize().unwrap();
+
+        let value = call(
+            "load",
+            &[Value::String("a.wav".to_string())],
+            Some(dir.path()),
+        )
+        .unwrap();
+        assert!(matches!(value, Value::Sound { ref name, .. } if name == "a.wav"));
+    }
+
+    #[test]
+    fn plugin_path_requires_one_argument() {
+        let err = call("plugin_path", &[], None).unwrap_err();
+        assert!(err.message.contains("takes 1 argument"));
+    }
+
+    #[test]
+    fn plugin_names_strip_lib_prefix() {
+        assert_eq!(plugin_name(Path::new("/p/libreverb.so")), Some("reverb"));
+        assert_eq!(plugin_name(Path::new("/p/eq.dylib")), Some("eq"));
+        assert_eq!(plugin_name(Path::new("/")), None);
+    }
+
+    #[test]
+    fn find_plugin_by_name() {
+        let paths = [
+            PathBuf::from("/p/libreverb.so"),
+            PathBuf::from("/p/eq.dylib"),
+        ];
+        assert_eq!(find_plugin(&paths, "eq"), Some(&paths[1]));
+        assert_eq!(find_plugin(&paths, "delay"), None);
+    }
+
+    #[test]
+    fn plugin_names_and_path_from_paths() {
+        let paths = [
+            PathBuf::from("/p/libreverb.so"),
+            PathBuf::from("/p/eq.dylib"),
+        ];
+        assert_eq!(plugin_names(&paths), ["reverb", "eq"]);
+        let found = plugin_path_value(&paths, "reverb").unwrap();
+        assert!(matches!(found, Value::String(ref s) if s == "/p/libreverb.so"));
+    }
+
+    #[test]
+    fn bpm_label_formats_known_and_unknown() {
+        assert_eq!(bpm_label(Some(120.04)), "120.0");
+        assert_eq!(bpm_label(None), "unknown");
     }
 }

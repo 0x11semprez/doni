@@ -46,7 +46,7 @@ function M.eval_file()
   vim.api.nvim_set_option_value("modifiable", true, { buf = buf })
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "Running " .. file .. "..." })
 
-  vim.fn.jobstart({ "doni", "run", file }, {
+  vim.fn.jobstart({ M.opts.cmd, file }, {
     stdout_buffered = true,
     stderr_buffered = true,
     on_stdout = function(_, data)
@@ -90,7 +90,7 @@ function M.eval_selection()
   vim.api.nvim_set_option_value("modifiable", true, { buf = buf })
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "Evaluating selection..." })
 
-  vim.fn.jobstart({ "doni", "eval", code }, {
+  vim.fn.jobstart({ M.opts.cmd, "-e", code }, {
     stdout_buffered = true,
     stderr_buffered = true,
     on_stdout = function(_, data)

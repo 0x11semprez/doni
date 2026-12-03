@@ -1,106 +1,117 @@
+; Identifiers (fallback, overridden by more specific captures below)
+(identifier) @variable
+
 ; Keywords
 [
-  "use"
   "constructor"
   "meta"
   "realtime"
-  "return"
-  "for"
-  "const"
-  "auto"
 ] @keyword
 
-; Type keywords
+"use" @keyword.import
+"return" @keyword.return
+"for" @keyword.repeat
+
+[
+  "const"
+  "auto"
+] @keyword.modifier
+
+; Built-in types
 [
   "sound"
   "skit"
 ] @type.builtin
 
-; Built-in functions / IO
-[
-  "cout"
-  "init"
-  "music"
-  "endl"
-  "play"
-  "load"
-  "set"
-  "mut"
-  "actual"
-  "static"
-] @function.builtin
+(type_name (identifier) @type)
+
+(generic_type
+  name: (identifier) @type
+  type_param: (identifier) @type)
+
+(block_signature
+  return_type: _ @type)
 
 ; Metadata
 (metadata_line "->" @punctuation.special)
 (metadata_text) @string.special
 
-; Use declarations
-(use_declaration "use" @keyword.import)
+; Modules
 (use_path (identifier) @module)
 
-; Blocks
-(constructor_block "constructor" @keyword)
-(meta_block "meta" @keyword)
-(realtime_block "realtime" @keyword)
-
-; Variable declarations
+; Declarations
 (variable_declaration
-  (type_name) @type
   name: (identifier) @variable)
 
-; Generic types
-(generic_type
-  name: (identifier) @type
-  type_param: (identifier) @type)
-
-; For loops
-(for_loop "for" @keyword.repeat)
 (for_binding
   name: (identifier) @variable)
 
-; Function calls
+; Print statements
+(print_statement
+  keyword: _ @function.builtin)
+
+(endl) @constant.builtin
+
+; Calls
 (function_call
   function: (identifier) @function.call)
 
-; Namespaced calls
+((function_call
+  function: (identifier) @function.builtin)
+  (#any-of? @function.builtin "load" "play"))
+
 (namespaced_call
-  namespace: (identifier) @module
+  namespace: (identifier) @module)
+
+((namespaced_call
+  namespace: (identifier) @function.builtin)
+  (#eq? @function.builtin "load"))
+
+(namespaced_call
   function: (identifier) @function.call)
 
-; Method calls
 (method_call
   method: (identifier) @function.method.call)
 
-; Member access
 (member_access
   member: (identifier) @property)
-
-; Error propagation
-(error_propagation "??" @operator)
-
-; Print statement
-(print_statement "<<" @operator)
-(print_statement "endl" @constant.builtin)
 
 ; Literals
 (string_literal) @string
 (integer_literal) @number
 (float_literal) @number.float
 
-; Operators and punctuation
-"=" @operator
-"::" @punctuation.delimiter
-":" @punctuation.delimiter
-"." @punctuation.delimiter
-"," @punctuation.delimiter
-";" @punctuation.delimiter
-"&" @operator
-"<" @punctuation.bracket
-">" @punctuation.bracket
-"(" @punctuation.bracket
-")" @punctuation.bracket
-"{" @punctuation.bracket
-"}" @punctuation.bracket
+; Operators
+[
+  "="
+  "<<"
+  "??"
+  "&"
+] @operator
+
+(block_signature "->" @operator)
+
+; Punctuation
+[
+  "::"
+  ":"
+  "."
+  ","
+  ";"
+] @punctuation.delimiter
+
+(generic_type
+  [
+    "<"
+    ">"
+  ] @punctuation.bracket)
+
+[
+  "("
+  ")"
+  "{"
+  "}"
+] @punctuation.bracket
 
 ; Comments
-(comment) @comment
+(comment) @comment @spell

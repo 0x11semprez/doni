@@ -18,6 +18,16 @@ function M.setup(opts)
       if client_id then
         vim.lsp.buf_attach_client(ev.buf, client_id)
       end
+
+      -- LazyVim (vim.g.autoformat) already formats on save through LSP.
+      if opts.format_on_save and vim.g.autoformat == nil then
+        vim.api.nvim_create_autocmd("BufWritePre", {
+          buffer = ev.buf,
+          callback = function()
+            vim.lsp.buf.format({ bufnr = ev.buf, name = "doni-lsp", timeout_ms = 1000 })
+          end,
+        })
+      end
     end,
   })
 end

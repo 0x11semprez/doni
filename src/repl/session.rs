@@ -14,24 +14,28 @@ pub trait ReplIO: std::fmt::Debug {
     fn as_any(&self) -> &dyn Any;
 }
 
-/// Standard stdin/stdout REPL I/O.
+/// REPL I/O over any buffered reader and writer (stdin/stdout in practice).
 #[derive(Debug)]
-struct StdIO {
-    stdin: io::Stdin,
-    stdout: io::Stdout,
+struct StreamIO<R, W> {
+    input: R,
+    output: W,
 }
 
-impl ReplIO for StdIO {
+impl<R, W> ReplIO for StreamIO<R, W>
+where
+    R: BufRead + std::fmt::Debug + 'static,
+    W: Write + std::fmt::Debug + 'static,
+{
     fn read_line(&mut self, buf: &mut String) -> io::Result<usize> {
-        self.stdin.lock().read_line(buf)
+        self.input.read_line(buf)
     }
 
     fn write_str(&mut self, s: &str) -> io::Result<()> {
-        self.stdout.lock().write_all(s.as_bytes())
+        self.output.write_all(s.as_bytes())
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.stdout.lock().flush()
+        self.output.flush()
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -61,9 +65,9 @@ impl Repl {
         Self {
             interpreter: Interpreter::new(VecSink::default()),
             history: Vec::new(),
-            io: Box::new(StdIO {
-                stdin: io::stdin(),
-                stdout: io::stdout(),
+            io: Box::new(StreamIO {
+                input: io::stdin().lock(),
+                output: io::stdout(),
             }),
         }
     }
@@ -106,13 +110,9 @@ impl Repl {
             }
 
             if !continuation && trimmed.starts_with('.') {
-                match self.handle_dot_command(trimmed) {
-                    Ok(ReplAction::Exit) => break,
-                    Ok(ReplAction::Continue) => continue,
-                    Err(e) => {
-                        self.write_line(&format!("error: {e}"))?;
-                        continue;
-                    }
+                match self.handle_dot_command(trimmed)? {
+                    ReplAction::Exit => break,
+                    ReplAction::Continue => continue,
                 }
             }
 
@@ -123,13 +123,11 @@ impl Repl {
                 continue;
             }
 
+            // Never empty: blank lines are skipped above unless a block is
+            // already open, and an open block holds its first line.
             let input = buffer.trim().to_string();
             buffer.clear();
             continuation = false;
-
-            if input.is_empty() {
-                continue;
-            }
 
             self.history.push(input.clone());
             self.eval_and_print(&input)?;
@@ -288,6 +286,7 @@ fn input_is_incomplete(input: &str) -> bool {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -476,5 +475,69 @@ mod tests {
     fn empty_lines_skipped() {
         let output = run_repl(vec!["", "", "println << \"ok\" << endl;"]);
         assert!(output.contains("ok"));
+    }
+
+    #[test]
+    fn multi_line_block_is_collected() {
+        let output = run_repl(vec!["meta {", "    println << 7", "}"]);
+        assert!(output.contains("  ... "));
+        assert!(output.contains('7'));
+    }
+
+    #[test]
+    fn env_lists_defined_variables() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.wav");
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 8000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+        writer.write_sample(0_i16).unwrap();
+        writer.finalize().unwrap();
+
+        let decl = format!("sound a = load(\"{}\")", path.display());
+        let output = run_repl(vec![&decl, ".env"]);
+        assert!(output.contains("  a: "), "{output}");
+    }
+
+    #[test]
+    fn parse_error_is_printed() {
+        let output = run_repl(vec!["sound = 1"]);
+        assert!(output.contains("error"), "{output}");
+    }
+
+    #[test]
+    fn expression_value_is_echoed() {
+        let output = run_repl(vec!["abs(2.5)"]);
+        assert!(output.contains("=> 2.5"), "{output}");
+    }
+
+    #[test]
+    fn runtime_error_is_printed() {
+        let output = run_repl(vec!["nosuchfn()"]);
+        assert!(output.contains("error"), "{output}");
+    }
+
+    #[test]
+    fn stream_io_reads_and_writes() {
+        let mut io = StreamIO {
+            input: io::Cursor::new(b"line\n".to_vec()),
+            output: Vec::new(),
+        };
+        let mut buf = String::new();
+        assert_eq!(io.read_line(&mut buf).unwrap(), 5);
+        io.write_str("out").unwrap();
+        io.flush().unwrap();
+        assert_eq!(io.output, b"out");
+        assert!(io.as_any().is::<StreamIO<io::Cursor<Vec<u8>>, Vec<u8>>>());
+    }
+
+    #[test]
+    fn stdio_repl_can_be_created() {
+        let repl = Repl::new();
+        assert_eq!(repl.history, Vec::<String>::new());
     }
 }

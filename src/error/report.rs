@@ -254,6 +254,7 @@ impl fmt::Display for DoniError {
 impl std::error::Error for DoniError {}
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -712,5 +713,55 @@ mod tests {
         assert_eq!(cloned.location, err.location);
         assert_eq!(cloned.suggestions, err.suggestions);
         assert_eq!(cloned.context, err.context);
+    }
+
+    /// A writer that fails once `limit` bytes have been written.
+    struct FailAfter {
+        limit: usize,
+        written: usize,
+    }
+
+    impl fmt::Write for FailAfter {
+        fn write_str(&mut self, s: &str) -> fmt::Result {
+            self.written += s.len();
+            if self.written > self.limit {
+                Err(fmt::Error)
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    #[test]
+    fn display_propagates_writer_errors_at_every_step() {
+        use std::fmt::Write as _;
+
+        let source = "sound a = load(\"x.wav\")";
+        let loc = SourceLocation {
+            file: Some("demo.doni".to_string()),
+            line: 3,
+            column: 5,
+            source_line: Some(source.to_string()),
+        };
+        let errors = [
+            DoniError::new(ErrorKind::Syntax, "boom")
+                .with_code(ErrorCode::E001)
+                .with_location(loc.clone())
+                .with_related(loc.clone(), "first defined here")
+                .with_context("while loading")
+                .with_suggestion(Suggestion {
+                    message: "try this".to_string(),
+                    replacement: Some("load(\"y.wav\")".to_string()),
+                }),
+            DoniError::new(ErrorKind::Runtime, "boom").with_location(loc),
+        ];
+
+        for err in &errors {
+            let full = err.to_string().len();
+            for limit in 0..full {
+                let mut w = FailAfter { limit, written: 0 };
+                assert!(write!(w, "{err}").is_err(), "limit {limit} should fail");
+            }
+        }
     }
 }

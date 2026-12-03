@@ -38,23 +38,16 @@ pub fn names() -> &'static [&'static str] {
 }
 
 fn extract_float(name: &str, args: &[Value], index: usize) -> Result<f64, DoniError> {
-    args.get(index)
-        .ok_or_else(|| {
-            DoniError::new(
-                ErrorKind::Runtime,
-                format!("{name}() missing argument at position {index}"),
-            )
-        })?
-        .as_float()
-        .ok_or_else(|| {
-            DoniError::new(
-                ErrorKind::Runtime,
-                format!(
-                    "{name}() expected numeric argument at position {index}, got {}",
-                    args.get(index).map_or("nothing", Value::type_name)
-                ),
-            )
-        })
+    // Callers check the argument count first, so `index` is always in range.
+    args.get(index).and_then(Value::as_float).ok_or_else(|| {
+        DoniError::new(
+            ErrorKind::Runtime,
+            format!(
+                "{name}() expected numeric argument at position {index}, got {}",
+                args.get(index).map_or("nothing", Value::type_name)
+            ),
+        )
+    })
 }
 
 fn unary_float(name: &str, args: &[Value], f: fn(f64) -> f64) -> Result<Value, DoniError> {
@@ -93,6 +86,13 @@ fn eval_clamp(args: &[Value]) -> Result<Value, DoniError> {
     let val = extract_float("clamp", args, 0)?;
     let lo = extract_float("clamp", args, 1)?;
     let hi = extract_float("clamp", args, 2)?;
+    // `f64::clamp` panics on an inverted or NaN range.
+    if lo.is_nan() || hi.is_nan() || lo > hi {
+        return Err(DoniError::new(
+            ErrorKind::Runtime,
+            format!("clamp() needs min <= max, got min {lo} and max {hi}"),
+        ));
+    }
     Ok(Value::Float(val.clamp(lo, hi)))
 }
 
@@ -130,6 +130,7 @@ fn eval_bpm_to_ms(args: &[Value]) -> Result<Value, DoniError> {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -293,5 +294,41 @@ mod tests {
         assert!(n.contains(&"abs"));
         assert!(n.contains(&"bpm_to_ms"));
         assert!(n.contains(&"db_to_linear"));
+    }
+
+    #[test]
+    fn clamp_with_inverted_range_is_an_error() {
+        let err = call(
+            "clamp",
+            &[Value::Float(1.0), Value::Float(5.0), Value::Float(2.0)],
+        )
+        .unwrap_err();
+        assert!(err.message.contains("min <= max"));
+        assert!(
+            call(
+                "clamp",
+                &[Value::Float(1.0), Value::Float(f64::NAN), Value::Float(2.0)]
+            )
+            .is_err()
+        );
+        assert!(
+            call(
+                "clamp",
+                &[Value::Float(1.0), Value::Float(0.0), Value::Float(f64::NAN)]
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn bpm_to_ms_with_wrong_arity_is_an_error() {
+        let err = call("bpm_to_ms", &[Value::Float(120.0)]).unwrap_err();
+        assert!(err.message.contains("takes 2 arguments"));
+    }
+
+    #[test]
+    fn extract_float_reports_missing_argument() {
+        let err = extract_float("f", &[], 0).unwrap_err();
+        assert!(err.message.contains("got nothing"));
     }
 }

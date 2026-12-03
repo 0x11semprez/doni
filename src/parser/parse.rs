@@ -541,7 +541,7 @@ impl Parser {
         if !self.is_at_end() {
             self.current += 1;
         }
-        &self.tokens[self.current - 1]
+        &self.tokens[self.current.saturating_sub(1)]
     }
 
     fn expect(&mut self, kind: &TokenKind) -> Result<Token, DoniError> {
@@ -668,6 +668,7 @@ fn levenshtein(a: &str, b: &str) -> usize {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -1507,5 +1508,65 @@ realtime () -> music {
         assert!(program.constructor.is_none());
         assert!(program.meta.is_none());
         assert!(program.realtime.is_none());
+    }
+
+    fn token(kind: TokenKind, lexeme: &str) -> Token {
+        Token {
+            kind,
+            lexeme: lexeme.to_string(),
+            span: Span {
+                start: 0,
+                end: lexeme.len(),
+                line: 1,
+                column: 1,
+            },
+        }
+    }
+
+    #[test]
+    fn block_signature_with_return_type() {
+        let program = parse_source("constructor() -> init {\n}\nmeta() {\n}").unwrap();
+        assert!(program.constructor.is_some());
+        assert!(program.meta.is_some());
+    }
+
+    #[test]
+    fn println_with_semicolon() {
+        let program = parse_source("meta {\n    println << 1;\n}").unwrap();
+        assert_eq!(program.meta.unwrap().statements.len(), 1);
+    }
+
+    #[test]
+    fn var_decl_without_type_is_an_error() {
+        let mut parser = Parser::new(vec![
+            token(TokenKind::Identifier, "x"),
+            token(TokenKind::Eof, ""),
+        ]);
+        let err = parser.parse_var_decl().unwrap_err();
+        assert!(err.message.contains("expected type name"));
+    }
+
+    #[test]
+    fn integer_overflow_is_an_error() {
+        let err = parse_source("meta {\n    println << 99999999999999999999\n}").unwrap_err();
+        assert!(err.message.contains("invalid integer"));
+    }
+
+    #[test]
+    fn malformed_float_token_is_an_error() {
+        let mut parser = Parser::new(vec![
+            token(TokenKind::FloatLiteral, "1.x"),
+            token(TokenKind::Eof, ""),
+        ]);
+        let err = parser.parse_expr().unwrap_err();
+        assert!(err.message.contains("invalid float"));
+    }
+
+    #[test]
+    fn advance_past_end_stays_at_end() {
+        let mut parser = Parser::new(vec![token(TokenKind::Eof, "")]);
+        parser.advance();
+        parser.advance();
+        assert!(parser.is_at_end());
     }
 }
