@@ -225,7 +225,7 @@ impl AllPassFilter {
         let output = buffered - input;
 
         if let Some(slot) = self.buffer.get_mut(self.pos) {
-            *slot = input + buffered * 0.5;
+            *slot = buffered.mul_add(0.5, input);
         }
         self.pos = (self.pos + 1) % buf_len;
         output
