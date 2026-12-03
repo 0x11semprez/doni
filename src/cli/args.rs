@@ -185,6 +185,6 @@ mod tests {
 
     #[test]
     fn help_text_not_empty() {
-        assert!(!Cli::help_text().is_empty());
+        assert_ne!(Cli::help_text(), "");
     }
 }
