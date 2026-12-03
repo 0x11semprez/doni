@@ -632,4 +632,13 @@ mod tests {
         assert!(loc.source_line.is_some());
         assert!(loc.source_line.unwrap().contains("@invalid"));
     }
+
+    #[test]
+    fn number_followed_by_dot_at_end() {
+        // "42." at end of input: peek_next returns '\0' (not a digit),
+        // so 42 is parsed as IntLiteral, dot is separate
+        let tokens = Lexer::new("42.").tokenize().unwrap();
+        assert!(tokens.iter().any(|t| t.kind == TokenKind::IntLiteral));
+        assert!(tokens.iter().any(|t| t.kind == TokenKind::Dot));
+    }
 }

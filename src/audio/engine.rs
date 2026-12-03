@@ -552,4 +552,104 @@ mod tests {
         mixer.mix_into(&mut output, 2);
         assert!(output.iter().all(|&s| s == 0.0));
     }
+
+    #[test]
+    fn engine_debug_format() {
+        let engine = AudioEngine::new().unwrap();
+        let debug = format!("{engine:?}");
+        assert!(debug.contains("AudioEngine"));
+        assert!(debug.contains("running"));
+        assert!(debug.contains("stream"));
+    }
+
+    #[test]
+    fn engine_debug_format_shows_state() {
+        let engine = AudioEngine::new().unwrap();
+        let debug = format!("{engine:?}");
+        // Not running, no stream
+        assert!(debug.contains("false"));
+    }
+
+    #[test]
+    fn mixer_stereo_to_mono_output() {
+        // Stereo source mixed into mono output
+        let mut mixer = MixerState::new();
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![0.5, 0.3, 0.5, 0.3]),
+            sample_rate: 44100,
+            channels: 2,
+        });
+        let mut output = vec![0.0; 2];
+        mixer.mix_into(&mut output, 1);
+        // Mono output: only channel 0 (0.5) used per frame
+        assert!((output[0] - 0.5).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn mixer_mono_to_stereo_output() {
+        // Mono source mixed into stereo output — channel 0 duplicated
+        let mut mixer = MixerState::new();
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![0.4, 0.4]),
+            sample_rate: 44100,
+            channels: 1,
+        });
+        let mut output = vec![0.0; 4];
+        mixer.mix_into(&mut output, 2);
+        // Both output channels get mono source (ch % 1 == 0 always)
+        assert!((output[0] - 0.4).abs() < f32::EPSILON);
+        assert!((output[1] - 0.4).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn mixer_clamps_negative() {
+        let mut mixer = MixerState::new();
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![-0.8; 4]),
+            sample_rate: 44100,
+            channels: 1,
+        });
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 2,
+            data: Arc::new(vec![-0.8; 4]),
+            sample_rate: 44100,
+            channels: 1,
+        });
+        let mut output = vec![0.0; 4];
+        mixer.mix_into(&mut output, 1);
+        assert!((output[0] - (-1.0)).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn engine_send_error_message() {
+        let mut engine = AudioEngine::new().unwrap();
+        for _ in 0..RING_BUFFER_CAPACITY {
+            let _ = engine.send(AudioCommand::StopAll);
+        }
+        let err = engine.send(AudioCommand::StopAll).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Audio);
+        assert!(err.message.contains("buffer full"));
+    }
+
+    // --- Hardware-dependent paths (cannot be unit tested) ---
+    //
+    // The following code paths require a real audio device and are only
+    // exercised on machines with audio hardware:
+    //
+    // - AudioEngine::start() (lines 138-166): requires cpal default_output_device,
+    //   default_output_config, and stream.play() — all device-dependent.
+    //
+    // - build_output_stream() (lines 193-236): the data callback and error
+    //   callback are closures handed to cpal. They run on the OS audio thread
+    //   and cannot be invoked directly in unit tests.
+    //
+    // - The audio callback's internal paths: running check, command processing
+    //   loop, mixer.process_command returning false (Shutdown), and the
+    //   error callback (eprintln on stream error) — all require a live stream.
+    //
+    // engine_start_on_headless exercises start() but cannot assert on the
+    // callback paths. On CI (headless), start() returns Err immediately.
 }
