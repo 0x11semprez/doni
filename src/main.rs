@@ -1,7 +1,8 @@
 use doni::cli::{Action, Cli};
-use doni::interpreter::{Interpreter, VecSink};
+use doni::interpreter::Interpreter;
 use doni::lexer::Lexer;
 use doni::parser::parse::Parser;
+use doni::runtime::PlaybackSink;
 use std::process::ExitCode;
 
 #[allow(clippy::print_stdout, clippy::print_stderr)]
@@ -69,13 +70,19 @@ fn run_source(source: &str, _label: &str) -> ExitCode {
         }
     };
 
-    let sink = VecSink::default();
-    let mut interp = Interpreter::new(sink);
+    let mut interp = Interpreter::new(PlaybackSink::new());
     match interp.run(&program) {
         Ok(_) => {
             for line in &interp.output().lines {
                 println!("{line}");
             }
+            let sink = interp.into_sink();
+            if let Some(e) = sink.device_error() {
+                eprintln!("warning: sound disabled: {e}");
+            }
+            // Keep the process (and the audio stream) alive until every
+            // sound has played. Ctrl-C stops early.
+            sink.wait_until_finished();
             ExitCode::SUCCESS
         }
         Err(e) => {
