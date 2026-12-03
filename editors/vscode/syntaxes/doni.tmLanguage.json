@@ -1,0 +1,17 @@
+{
+  "scopeName": "source.doni",
+  "name": "Doni",
+  "patterns": [
+    { "name": "comment.line.double-slash.doni", "match": "//.*$" },
+    { "name": "string.quoted.double.doni", "begin": "\"", "end": "\"" },
+    { "name": "markup.quote.doni", "match": "^\\s*->.*$" },
+    { "name": "keyword.control.block.doni", "match": "\\b(constructor|realtime|meta)\\b" },
+    { "name": "keyword.control.doni", "match": "\\b(use|return|for)\\b" },
+    { "name": "storage.type.doni", "match": "\\b(sound|skit|vector|const|auto|mut|static|actual|set)\\b" },
+    { "name": "support.function.builtin.doni", "match": "\\b(load|play|println|print|cout|endl)\\b" },
+    { "name": "entity.name.namespace.doni", "match": "\\bstd\\b" },
+    { "name": "constant.numeric.doni", "match": "\\b\\d+(\\.\\d+)?\\b" },
+    { "name": "keyword.operator.doni", "match": "<<|\\?\\?|::|=|&" },
+    { "name": "entity.name.function.doni", "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()" }
+  ]
+}
