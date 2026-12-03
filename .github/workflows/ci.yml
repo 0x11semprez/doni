@@ -201,6 +201,22 @@ jobs:
       - name: Plugin loads and parses a Doni buffer
         run: nvim --headless -u NONE -l editors/neovim/tests/smoke.lua
 
+  vscode:
+    name: VS Code extension
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node --check extension.js
+      - name: Package
+        run: npx --yes @vscode/vsce package --skip-license -o doni.vsix
+
   audit:
     name: Security audit
     runs-on: ubuntu-latest
