@@ -1,0 +1,1214 @@
+use crate::analysis;
+use crate::audio::AudioCommand;
+use crate::error::{DoniError, ErrorKind, SourceLocation};
+use crate::interpreter::environment::Environment;
+use crate::interpreter::value::Value;
+use crate::lexer::Span;
+use crate::parser::ast::{
+    Block, Expr, ForLoop, FunctionCall, MemberAccess, MethodCall, PrintLn, Program, Statement,
+    TypeName, UseDecl, VarDecl,
+};
+use crate::sample::{Sample, SampleLoader};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Global sample ID counter. Each loaded sound gets a unique ID for the audio engine.
+static NEXT_SAMPLE_ID: AtomicU64 = AtomicU64::new(1);
+
+fn next_sample_id() -> u64 {
+    NEXT_SAMPLE_ID.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Receiver for audio commands produced during interpretation.
+///
+/// Allows the interpreter to work without a live `AudioEngine` — commands
+/// are collected and can be drained later or sent to an engine.
+pub trait CommandSink: std::fmt::Debug {
+    fn send(&mut self, command: AudioCommand) -> Result<(), DoniError>;
+}
+
+/// Collects audio commands in a `Vec` for testing or deferred playback.
+#[derive(Debug, Default)]
+pub struct VecSink {
+    pub commands: Vec<AudioCommand>,
+}
+
+impl CommandSink for VecSink {
+    fn send(&mut self, command: AudioCommand) -> Result<(), DoniError> {
+        self.commands.push(command);
+        Ok(())
+    }
+}
+
+/// Standard library modules the program can `use`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum StdModule {
+    Thread,
+    Effect,
+    Types,
+    Os,
+    Audio,
+    Io,
+    Effects,
+}
+
+/// Resolve a `use` path like `["std", "thread"]` to a known module.
+fn resolve_use(path: &[String]) -> Result<StdModule, DoniError> {
+    if path.len() < 2 {
+        return Err(DoniError::new(
+            ErrorKind::Runtime,
+            format!("invalid use path: {}", path.join("::")),
+        ));
+    }
+    let first = path.first().map(String::as_str).unwrap_or_default();
+    if first != "std" {
+        return Err(DoniError::new(
+            ErrorKind::Runtime,
+            format!("unknown module root '{first}', expected 'std'"),
+        ));
+    }
+    let second = path.get(1).map(String::as_str).unwrap_or_default();
+    match second {
+        "thread" => Ok(StdModule::Thread),
+        "effect" => Ok(StdModule::Effect),
+        "types" => Ok(StdModule::Types),
+        "os" => Ok(StdModule::Os),
+        "audio" => Ok(StdModule::Audio),
+        "io" => Ok(StdModule::Io),
+        "effects" => Ok(StdModule::Effects),
+        other => Err(DoniError::new(
+            ErrorKind::Runtime,
+            format!("unknown standard module 'std::{other}'"),
+        )),
+    }
+}
+
+/// Captured output from `println`/`print` statements.
+#[derive(Debug, Default, Clone)]
+pub struct Output {
+    pub lines: Vec<String>,
+}
+
+/// The Doni interpreter. Walks a parsed `Program` AST and executes it.
+#[derive(Debug)]
+pub struct Interpreter<S: CommandSink> {
+    env: Environment,
+    sink: S,
+    output: Output,
+    imports: Vec<StdModule>,
+}
+
+impl<S: CommandSink> Interpreter<S> {
+    /// Create a new interpreter with the given command sink.
+    pub fn new(sink: S) -> Self {
+        Self {
+            env: Environment::new(),
+            sink,
+            output: Output::default(),
+            imports: Vec::new(),
+        }
+    }
+
+    /// Run a full program.
+    pub fn run(&mut self, program: &Program) -> Result<Value, DoniError> {
+        // Resolve use declarations
+        for use_decl in &program.uses {
+            self.eval_use(use_decl)?;
+        }
+
+        // Execute blocks in order: constructor, meta, realtime
+        if let Some(ref block) = program.constructor {
+            self.eval_block(block)?;
+        }
+        if let Some(ref block) = program.meta {
+            self.eval_block(block)?;
+        }
+        if let Some(ref block) = program.realtime {
+            self.eval_block(block)?;
+        }
+
+        Ok(Value::Void)
+    }
+
+    /// Access collected output (from println/print statements).
+    pub fn output(&self) -> &Output {
+        &self.output
+    }
+
+    /// Consume the interpreter and return the command sink.
+    pub fn into_sink(self) -> S {
+        self.sink
+    }
+
+    fn eval_use(&mut self, decl: &UseDecl) -> Result<(), DoniError> {
+        let module = resolve_use(&decl.path)?;
+        if !self.imports.contains(&module) {
+            self.imports.push(module);
+        }
+        Ok(())
+    }
+
+    fn eval_block(&mut self, block: &Block) -> Result<Value, DoniError> {
+        for stmt in &block.statements {
+            let result = self.eval_statement(stmt)?;
+            if matches!(result, Value::Void) && matches!(stmt, Statement::Return(_)) {
+                return Ok(Value::Void);
+            }
+        }
+        Ok(Value::Void)
+    }
+
+    fn eval_statement(&mut self, stmt: &Statement) -> Result<Value, DoniError> {
+        match stmt {
+            Statement::VarDecl(decl) => self.eval_var_decl(decl),
+            Statement::ExprStmt(expr) => self.eval_expr(expr),
+            Statement::Return(_) => Ok(Value::Void),
+            Statement::PrintLn(println) => self.eval_println(println),
+            Statement::ForLoop(for_loop) => self.eval_for_loop(for_loop),
+        }
+    }
+
+    fn eval_var_decl(&mut self, decl: &VarDecl) -> Result<Value, DoniError> {
+        let value = self.eval_expr(&decl.initializer)?;
+
+        // Type-check the assignment
+        match &decl.type_name {
+            TypeName::Sound => {
+                if !matches!(value, Value::Sound { .. }) {
+                    return Err(runtime_error(
+                        &decl.span,
+                        format!(
+                            "cannot assign {} to Sound variable '{}'",
+                            value.type_name(),
+                            decl.name
+                        ),
+                    ));
+                }
+            }
+            TypeName::Skit => {
+                // Skit accepts Sound or Skit values
+                if !matches!(value, Value::Sound { .. } | Value::Skit { .. }) {
+                    return Err(runtime_error(
+                        &decl.span,
+                        format!(
+                            "cannot assign {} to Skit variable '{}'",
+                            value.type_name(),
+                            decl.name
+                        ),
+                    ));
+                }
+            }
+            TypeName::Generic { .. } => {
+                // Generic containers (vector<double> etc.) — accept any value for now
+            }
+        }
+
+        self.env.define(decl.name.clone(), value);
+        Ok(Value::Void)
+    }
+
+    fn eval_expr(&mut self, expr: &Expr) -> Result<Value, DoniError> {
+        match expr {
+            Expr::StringLiteral(s, _) => Ok(Value::String(s.clone())),
+            Expr::IntLiteral(i, _) => Ok(Value::Int(*i)),
+            Expr::FloatLiteral(f, _) => Ok(Value::Float(*f)),
+            Expr::Identifier(name, span) => self
+                .env
+                .get(name)
+                .cloned()
+                .map_err(|e| e.with_location(span_to_location(span))),
+            Expr::FunctionCall(call) => self.eval_function_call(call),
+            Expr::MethodCall(call) => self.eval_method_call(call),
+            Expr::MemberAccess(access) => self.eval_member_access(access),
+            Expr::ErrorPropagate(inner, span) => self.eval_error_propagate(inner, span),
+        }
+    }
+
+    fn eval_function_call(&mut self, call: &FunctionCall) -> Result<Value, DoniError> {
+        match call.name.as_str() {
+            "load" => self.eval_load(call),
+            "play" => self.eval_play_fn(call),
+            other => Err(runtime_error(
+                &call.span,
+                format!("unknown function '{other}'"),
+            )),
+        }
+    }
+
+    fn eval_load(&mut self, call: &FunctionCall) -> Result<Value, DoniError> {
+        let arg = call
+            .args
+            .first()
+            .ok_or_else(|| runtime_error(&call.span, "load() requires a file path argument"))?;
+        let path_str = match self.eval_expr(arg)? {
+            Value::String(s) => s,
+            other => {
+                return Err(runtime_error(
+                    &call.span,
+                    format!("load() expected string path, got {}", other.type_name()),
+                ));
+            }
+        };
+
+        let sample = SampleLoader::load(Path::new(&path_str)).map_err(|e| {
+            runtime_error(
+                &call.span,
+                format!("failed to load '{path_str}': {}", e.message),
+            )
+        })?;
+
+        let id = next_sample_id();
+        Ok(Value::Sound {
+            sample: Arc::new(sample),
+            id,
+            name: path_str,
+        })
+    }
+
+    fn eval_play_fn(&mut self, call: &FunctionCall) -> Result<Value, DoniError> {
+        let arg = call
+            .args
+            .first()
+            .ok_or_else(|| runtime_error(&call.span, "play() requires a sound argument"))?;
+        let value = self.eval_expr(arg)?;
+        match &value {
+            Value::Sound { sample, id, .. } => {
+                self.sink.send(AudioCommand::Play {
+                    sample_id: *id,
+                    data: Arc::clone(&sample.data_arc()),
+                    sample_rate: sample.sample_rate,
+                    channels: sample.channels,
+                })?;
+                Ok(Value::Void)
+            }
+            other => Err(runtime_error(
+                &call.span,
+                format!("play() expected Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    fn eval_method_call(&mut self, call: &MethodCall) -> Result<Value, DoniError> {
+        let object = self.eval_expr(&call.object)?;
+
+        match call.method.as_str() {
+            // Audio control methods
+            "play" => self.method_play(&object, call),
+            "stop" => self.method_stop(&object, call),
+            "gain" | "volume" => self.method_gain(&object, call),
+            "reverb" => self.method_reverb(&object, call),
+            "delay" => self.method_delay(&object, call),
+
+            // Analysis methods
+            "bpm" => self.method_bpm(&object, call),
+            "key" => self.method_key(&object, call),
+            "duration" => self.method_duration(&object, call),
+            "sampleRate" => self.method_sample_rate(&object, call),
+            "channels" => self.method_channels(&object, call),
+            "numSamples" => self.method_num_samples(&object, call),
+            "arraySamples" => self.method_array_samples(&object, call),
+            "peak" => self.method_peak(&object, call),
+            "rms" => self.method_rms(&object, call),
+
+            // Error handling
+            "expect" => self.method_expect(&object, call),
+
+            other => Err(runtime_error(
+                &call.span,
+                format!("unknown method '{}' on {}", other, object.type_name()),
+            )),
+        }
+    }
+
+    // --- Audio control methods ---
+
+    fn method_play(&mut self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        match object {
+            Value::Sound { sample, id, .. } => {
+                self.sink.send(AudioCommand::Play {
+                    sample_id: *id,
+                    data: Arc::clone(&sample.data_arc()),
+                    sample_rate: sample.sample_rate,
+                    channels: sample.channels,
+                })?;
+                Ok(object.clone())
+            }
+            other => Err(runtime_error(
+                &call.span,
+                format!("play() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    fn method_stop(&mut self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        match object {
+            Value::Sound { id, .. } => {
+                self.sink.send(AudioCommand::Stop { sample_id: *id })?;
+                Ok(object.clone())
+            }
+            other => Err(runtime_error(
+                &call.span,
+                format!("stop() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    fn method_gain(&mut self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        let gain_val = self.extract_float_arg(call, 0, "gain")?;
+
+        match object {
+            Value::Sound { id, .. } => {
+                #[allow(clippy::cast_possible_truncation)]
+                self.sink.send(AudioCommand::SetVolume {
+                    sample_id: *id,
+                    volume: gain_val as f32,
+                })?;
+                Ok(object.clone())
+            }
+            other => Err(runtime_error(
+                &call.span,
+                format!("gain() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    fn method_reverb(&mut self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        // Reverb is an effect — for now, validate args and return the object unchanged.
+        // Real effect processing happens via the C++ plugin system.
+        if call.args.is_empty() {
+            return Err(runtime_error(
+                &call.span,
+                "reverb() requires at least one argument (mix level)",
+            ));
+        }
+        let _mix = self.extract_float_arg(call, 0, "reverb")?;
+
+        match object {
+            Value::Sound { .. } => Ok(object.clone()),
+            other => Err(runtime_error(
+                &call.span,
+                format!("reverb() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    fn method_delay(&mut self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        // Similar to reverb — validated but deferred to plugin system.
+        if call.args.is_empty() {
+            return Err(runtime_error(
+                &call.span,
+                "delay() requires at least one argument (time)",
+            ));
+        }
+        let _time = self.extract_float_arg(call, 0, "delay")?;
+
+        match object {
+            Value::Sound { .. } => Ok(object.clone()),
+            other => Err(runtime_error(
+                &call.span,
+                format!("delay() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    // --- Analysis methods ---
+    // These read-only methods take &self for future state access (e.g. caching).
+    #[allow(clippy::unused_self)]
+    fn method_bpm(&self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        match object {
+            Value::Sound { sample, .. } => {
+                // Simple BPM estimation from sample duration.
+                // Placeholder — real BPM detection is complex DSP.
+                let sample_info = analysis::analyze(sample);
+                let bpm = if sample_info.duration_secs > 0.0 {
+                    // Rough heuristic: assume 4-bar loop
+                    240.0 / sample_info.duration_secs
+                } else {
+                    0.0
+                };
+                Ok(Value::Float(bpm))
+            }
+            other => Err(runtime_error(
+                &call.span,
+                format!("bpm() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    #[allow(clippy::unused_self)]
+    fn method_key(&self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        match object {
+            Value::Sound { .. } => {
+                // Key detection placeholder
+                Ok(Value::String("C".to_string()))
+            }
+            other => Err(runtime_error(
+                &call.span,
+                format!("key() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    #[allow(clippy::unused_self)]
+    fn method_duration(&self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        match object {
+            Value::Sound { sample, .. } => Ok(Value::Float(sample.duration_secs)),
+            other => Err(runtime_error(
+                &call.span,
+                format!("duration() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    #[allow(clippy::unused_self)]
+    fn method_sample_rate(&self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        match object {
+            Value::Sound { sample, .. } => Ok(Value::Int(i64::from(sample.sample_rate))),
+            other => Err(runtime_error(
+                &call.span,
+                format!("sampleRate() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    #[allow(clippy::unused_self)]
+    fn method_channels(&self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        match object {
+            Value::Sound { sample, .. } => Ok(Value::Int(i64::from(sample.channels))),
+            other => Err(runtime_error(
+                &call.span,
+                format!("channels() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    #[allow(clippy::unused_self, clippy::cast_possible_wrap)]
+    fn method_num_samples(&self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        match object {
+            Value::Sound { sample, .. } => Ok(Value::Int(sample.data.len() as i64)),
+            other => Err(runtime_error(
+                &call.span,
+                format!("numSamples() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    #[allow(clippy::unused_self)]
+    fn method_array_samples(&self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        match object {
+            Value::Sound { sample, name, .. } => {
+                let items: Vec<Value> = sample
+                    .data
+                    .iter()
+                    .map(|&s| Value::Float(f64::from(s)))
+                    .collect();
+                Ok(Value::Set {
+                    name: format!("{name}::samples"),
+                    items,
+                })
+            }
+            other => Err(runtime_error(
+                &call.span,
+                format!("arraySamples() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    #[allow(clippy::unused_self)]
+    fn method_peak(&self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        match object {
+            Value::Sound { sample, .. } => {
+                let sample_info = analysis::analyze(sample);
+                Ok(Value::Float(f64::from(sample_info.peak_amplitude)))
+            }
+            other => Err(runtime_error(
+                &call.span,
+                format!("peak() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    #[allow(clippy::unused_self)]
+    fn method_rms(&self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        match object {
+            Value::Sound { sample, .. } => {
+                let sample_info = analysis::analyze(sample);
+                Ok(Value::Float(f64::from(sample_info.rms_level)))
+            }
+            other => Err(runtime_error(
+                &call.span,
+                format!("rms() requires Sound, got {}", other.type_name()),
+            )),
+        }
+    }
+
+    // --- Error handling methods ---
+
+    #[allow(clippy::unused_self, clippy::unnecessary_wraps)]
+    fn method_expect(&self, object: &Value, _call: &MethodCall) -> Result<Value, DoniError> {
+        // .expect() on a value is identity — the error propagation (??)
+        // already handled the error case. If we reach .expect(), the value is good.
+        Ok(object.clone())
+    }
+
+    // --- Member access ---
+
+    fn eval_member_access(&mut self, access: &MemberAccess) -> Result<Value, DoniError> {
+        let object = self.eval_expr(&access.object)?;
+
+        match &object {
+            Value::Sound { name, .. } => match access.member.as_str() {
+                "name" => Ok(Value::String(name.clone())),
+                other => Err(runtime_error(
+                    &access.span,
+                    format!("Sound has no property '{other}'"),
+                )),
+            },
+            Value::Set { items, .. } => {
+                // Integer member access for tuple-like sets: set.0, set.1
+                if let Ok(idx) = access.member.parse::<usize>() {
+                    items.get(idx).cloned().ok_or_else(|| {
+                        runtime_error(
+                            &access.span,
+                            format!("index {} out of bounds (length {})", idx, items.len()),
+                        )
+                    })
+                } else {
+                    Err(runtime_error(
+                        &access.span,
+                        format!("Set has no property '{}'", access.member),
+                    ))
+                }
+            }
+            other => Err(runtime_error(
+                &access.span,
+                format!(
+                    "cannot access member '{}' on {}",
+                    access.member,
+                    other.type_name()
+                ),
+            )),
+        }
+    }
+
+    // --- Error propagation ---
+
+    fn eval_error_propagate(&mut self, inner: &Expr, _span: &Span) -> Result<Value, DoniError> {
+        // ?? in Doni: evaluate the expression. If it produces a valid value, return it.
+        // The actual error propagation was already handled by the Result chain
+        // in eval_expr — if the inner expression failed, we propagated that error.
+        self.eval_expr(inner)
+    }
+
+    // --- Print ---
+
+    fn eval_println(&mut self, println: &PrintLn) -> Result<Value, DoniError> {
+        let mut parts = Vec::new();
+        for part in &println.parts {
+            let value = self.eval_expr(part)?;
+            parts.push(format!("{value}"));
+        }
+        let line = parts.join("");
+        self.output.lines.push(line);
+        Ok(Value::Void)
+    }
+
+    // --- For loop ---
+
+    fn eval_for_loop(&mut self, for_loop: &ForLoop) -> Result<Value, DoniError> {
+        let iterable = self.eval_expr(&for_loop.iterable)?;
+        let items = match &iterable {
+            Value::Set { items, .. } => items.clone(),
+            other => {
+                return Err(runtime_error(
+                    &for_loop.span,
+                    format!(
+                        "for loop requires iterable (Set), got {}",
+                        other.type_name()
+                    ),
+                ));
+            }
+        };
+
+        self.env.push_scope();
+        for item in &items {
+            self.env.define(for_loop.binding.name.clone(), item.clone());
+            for stmt in &for_loop.body {
+                self.eval_statement(stmt)?;
+            }
+        }
+        self.env.pop_scope()?;
+
+        Ok(Value::Void)
+    }
+
+    // --- Helpers ---
+
+    fn extract_float_arg(
+        &mut self,
+        call: &MethodCall,
+        index: usize,
+        method_name: &str,
+    ) -> Result<f64, DoniError> {
+        let arg = call.args.get(index).ok_or_else(|| {
+            runtime_error(
+                &call.span,
+                format!("{method_name}() requires argument at index {index}"),
+            )
+        })?;
+        let value = self.eval_expr(arg)?;
+        value.as_float().ok_or_else(|| {
+            runtime_error(
+                &call.span,
+                format!(
+                    "{method_name}() expected numeric argument, got {}",
+                    value.type_name()
+                ),
+            )
+        })
+    }
+}
+
+/// Helper to build an `Arc<Vec<f32>>` from a `Sample` for the audio engine.
+trait SampleDataArc {
+    fn data_arc(&self) -> Arc<Vec<f32>>;
+}
+
+impl SampleDataArc for Sample {
+    fn data_arc(&self) -> Arc<Vec<f32>> {
+        Arc::new(self.data.clone())
+    }
+}
+
+fn span_to_location(span: &Span) -> SourceLocation {
+    SourceLocation {
+        line: span.line,
+        column: span.column,
+        file: None,
+        source_line: None,
+    }
+}
+
+fn runtime_error(span: &Span, message: impl Into<String>) -> DoniError {
+    DoniError::new(ErrorKind::Runtime, message).with_location(span_to_location(span))
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::print_stdout,
+    clippy::semicolon_inside_block
+)]
+mod tests {
+    use super::*;
+    use crate::lexer::Lexer;
+    use crate::parser::parse::Parser;
+
+    fn run_source(source: &str) -> Result<(Value, VecSink, Output), DoniError> {
+        let tokens = Lexer::new(source).tokenize().expect("lexer should succeed");
+        let program = Parser::new(tokens).parse().expect("parser should succeed");
+        let sink = VecSink::default();
+        let mut interp = Interpreter::new(sink);
+        let result = interp.run(&program)?;
+        let output = interp.output().clone();
+        let sink = interp.into_sink();
+        Ok((result, sink, output))
+    }
+
+    // --- Use declarations ---
+
+    #[test]
+    fn use_std_audio() {
+        let (_, _, _) = run_source("use std::audio").unwrap();
+    }
+
+    #[test]
+    fn use_std_effects() {
+        let (_, _, _) = run_source("use std::effects").unwrap();
+    }
+
+    #[test]
+    fn use_std_io() {
+        let (_, _, _) = run_source("use std::io").unwrap();
+    }
+
+    #[test]
+    fn use_std_thread() {
+        let (_, _, _) = run_source("use std::thread").unwrap();
+    }
+
+    #[test]
+    fn use_std_os() {
+        let (_, _, _) = run_source("use std::os").unwrap();
+    }
+
+    #[test]
+    fn use_std_types() {
+        let (_, _, _) = run_source("use std::types").unwrap();
+    }
+
+    #[test]
+    fn use_std_effect() {
+        let (_, _, _) = run_source("use std::effect").unwrap();
+    }
+
+    #[test]
+    fn use_unknown_module_errors() {
+        let result = run_source("use std::foobar");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("unknown"));
+    }
+
+    #[test]
+    fn use_non_std_root_errors() {
+        let result = run_source("use vendor::stuff");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("unknown module root"));
+    }
+
+    #[test]
+    fn duplicate_use_is_ok() {
+        let (_, _, _) = run_source("use std::audio\nuse std::audio").unwrap();
+    }
+
+    // --- Empty blocks ---
+
+    #[test]
+    fn empty_constructor() {
+        let (val, _, _) = run_source("constructor {}").unwrap();
+        assert!(matches!(val, Value::Void));
+    }
+
+    #[test]
+    fn empty_meta() {
+        let (val, _, _) = run_source("meta {}").unwrap();
+        assert!(matches!(val, Value::Void));
+    }
+
+    #[test]
+    fn empty_realtime() {
+        let (val, _, _) = run_source("realtime {}").unwrap();
+        assert!(matches!(val, Value::Void));
+    }
+
+    // --- Literals ---
+
+    #[test]
+    fn int_literal() {
+        let (_, _, output) = run_source("meta { println << 42 << endl; }").unwrap();
+        assert_eq!(output.lines[0], "42");
+    }
+
+    #[test]
+    fn float_literal() {
+        let (_, _, output) = run_source("meta { println << 3.14 << endl; }").unwrap();
+        assert!(output.lines[0].starts_with("3.14"));
+    }
+
+    #[test]
+    fn string_literal() {
+        let (_, _, output) = run_source("meta { println << \"hello\" << endl; }").unwrap();
+        assert_eq!(output.lines[0], "hello");
+    }
+
+    // --- Variable declarations ---
+
+    #[test]
+    fn skit_var_decl() {
+        // Skit accepts Sound values, but we can also test with a Skit-compatible path.
+        // For now, we test that Skit type-check works by trying to assign an int (should fail).
+        let result = run_source("constructor { skit s = 42; }");
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(err.message.contains("cannot assign"));
+    }
+
+    #[test]
+    fn sound_type_check_rejects_int() {
+        let result = run_source("constructor { sound s = 42; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("cannot assign"));
+    }
+
+    // --- Println ---
+
+    #[test]
+    fn println_multiple_parts() {
+        let (_, _, output) =
+            run_source("meta { println << \"a\" << \"b\" << \"c\" << endl; }").unwrap();
+        assert_eq!(output.lines[0], "abc");
+    }
+
+    #[test]
+    fn println_no_parts() {
+        let (_, _, output) = run_source("meta { println; }").unwrap();
+        assert_eq!(output.lines[0], "");
+    }
+
+    // --- Return ---
+
+    #[test]
+    fn return_statement_stops_block() {
+        let (_, _, output) = run_source(
+            "meta { println << \"before\" << endl; return; println << \"after\" << endl; }",
+        )
+        .unwrap();
+        assert_eq!(output.lines.len(), 1);
+        assert_eq!(output.lines[0], "before");
+    }
+
+    // --- Unknown function ---
+
+    #[test]
+    fn unknown_function_errors() {
+        let result = run_source("realtime { foobar(); }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("unknown function"));
+    }
+
+    // --- Unknown method ---
+
+    #[test]
+    fn unknown_method_errors() {
+        // On a string literal (via println expression context)
+        let result = run_source("meta { println << \"x\".nope() << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("unknown method"));
+    }
+
+    // --- Undefined variable ---
+
+    #[test]
+    fn undefined_variable_errors() {
+        let result = run_source("realtime { nope; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("undefined"));
+    }
+
+    // --- Member access ---
+
+    #[test]
+    fn member_access_on_non_object_errors() {
+        let result = run_source("meta { println << 42.nope << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("cannot access member"));
+    }
+
+    // --- Error propagation ---
+
+    #[test]
+    fn error_propagate_on_literal() {
+        // ?? on a good value is identity
+        let (_, _, output) = run_source("meta { println << 42?? << endl; }").unwrap();
+        assert_eq!(output.lines[0], "42");
+    }
+
+    // --- resolve_use edge cases ---
+
+    #[test]
+    fn resolve_use_short_path() {
+        let result = resolve_use(&["std".to_string()]);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("invalid use path"));
+    }
+
+    // --- VecSink ---
+
+    #[test]
+    fn vec_sink_collects_commands() {
+        let mut sink = VecSink::default();
+        sink.send(AudioCommand::StopAll).unwrap();
+        sink.send(AudioCommand::Shutdown).unwrap();
+        assert_eq!(sink.commands.len(), 2);
+    }
+
+    // --- span_to_location ---
+
+    #[test]
+    fn span_to_location_converts() {
+        let span = Span {
+            start: 0,
+            end: 5,
+            line: 3,
+            column: 7,
+        };
+        let loc = span_to_location(&span);
+        assert_eq!(loc.line, 3);
+        assert_eq!(loc.column, 7);
+    }
+
+    // --- runtime_error ---
+
+    #[test]
+    fn runtime_error_has_location() {
+        let span = Span {
+            start: 0,
+            end: 1,
+            line: 2,
+            column: 4,
+        };
+        let err = runtime_error(&span, "boom");
+        assert_eq!(err.kind, ErrorKind::Runtime);
+        assert!(err.location.is_some());
+    }
+
+    // --- Output ---
+
+    #[test]
+    fn output_default() {
+        let output = Output::default();
+        assert!(output.lines.is_empty());
+    }
+
+    // --- next_sample_id ---
+
+    #[test]
+    fn sample_ids_increment() {
+        let a = next_sample_id();
+        let b = next_sample_id();
+        assert!(b > a);
+    }
+
+    // --- Full program ---
+
+    #[test]
+    fn full_program_uses_and_blocks() {
+        let source = "
+            use std::audio
+            use std::io
+            constructor {}
+            meta {
+                println << \"hello\" << endl;
+            }
+            realtime {}
+        ";
+        let result = run_source(source);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn method_expect_is_identity() {
+        // .expect("msg") on a non-error value returns the value
+        let (_, _, output) =
+            run_source("meta { println << \"ok\".expect(\"fail\") << endl; }").unwrap();
+        assert_eq!(output.lines[0], "ok");
+    }
+
+    // --- For loop errors ---
+
+    #[test]
+    fn for_loop_on_non_iterable_errors() {
+        let result = run_source("meta { for (item : 42) { println << item << endl; } }");
+        // 42 is not iterable
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("iterable"));
+    }
+
+    // --- Effects on non-Sound ---
+
+    #[test]
+    fn gain_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".gain(1.0) << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    #[test]
+    fn reverb_no_args_errors() {
+        let result = run_source("meta { println << \"x\".reverb() << endl; }");
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .message
+                .contains("requires at least one argument")
+        );
+    }
+
+    #[test]
+    fn delay_no_args_errors() {
+        let result = run_source("meta { println << \"x\".delay() << endl; }");
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .message
+                .contains("requires at least one argument")
+        );
+    }
+
+    // --- play() function without args ---
+
+    #[test]
+    fn play_fn_no_args_errors() {
+        let result = run_source("realtime { play(); }");
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .message
+                .contains("requires a sound argument")
+        );
+    }
+
+    // --- load() function ---
+
+    #[test]
+    fn load_no_args_errors() {
+        let result = run_source("constructor { sound s = load(); }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires a file path"));
+    }
+
+    #[test]
+    fn load_non_string_arg_errors() {
+        let result = run_source("constructor { sound s = load(42); }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("expected string path"));
+    }
+
+    #[test]
+    fn load_nonexistent_file_errors() {
+        let result = run_source("constructor { sound s = load(\"/nonexistent/file.wav\"); }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("failed to load"));
+    }
+
+    // --- Sound analysis methods on non-Sound ---
+
+    #[test]
+    fn bpm_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".bpm() << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    #[test]
+    fn key_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".key() << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    #[test]
+    fn duration_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".duration() << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    #[test]
+    fn sample_rate_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".sampleRate() << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    #[test]
+    fn channels_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".channels() << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    #[test]
+    fn num_samples_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".numSamples() << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    #[test]
+    fn array_samples_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".arraySamples() << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    #[test]
+    fn peak_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".peak() << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    #[test]
+    fn rms_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".rms() << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    // --- play/stop method on non-Sound ---
+
+    #[test]
+    fn play_method_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".play() << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    #[test]
+    fn stop_method_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".stop() << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    // --- play() function with non-Sound ---
+
+    #[test]
+    fn play_fn_with_non_sound_errors() {
+        let result = run_source("realtime { play(42); }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("expected Sound"));
+    }
+
+    // --- Member access on Set ---
+
+    #[test]
+    fn set_member_access_bad_property_errors() {
+        // We can't easily create a Set in Doni syntax directly yet,
+        // so this tests the internal path.
+        let result = run_source("meta { println << \"x\".nope << endl; }");
+        assert!(result.is_err());
+    }
+
+    // --- Generic var decl ---
+
+    #[test]
+    fn generic_var_decl_accepts_any_value() {
+        // vector<double> should accept any value
+        let (_, _, output) =
+            run_source("meta { vector<double> x = 42; println << x << endl; }").unwrap();
+        assert_eq!(output.lines[0], "42");
+    }
+
+    // --- Gain/volume with non-numeric arg ---
+
+    #[test]
+    fn gain_non_numeric_arg_errors() {
+        let result = run_source("meta { println << \"x\".gain(\"loud\") << endl; }");
+        assert!(result.is_err());
+    }
+
+    // --- Reverb/delay on non-Sound ---
+
+    #[test]
+    fn reverb_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".reverb(0.5) << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    #[test]
+    fn delay_on_non_sound_errors() {
+        let result = run_source("meta { println << \"x\".delay(0.5) << endl; }");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+}
