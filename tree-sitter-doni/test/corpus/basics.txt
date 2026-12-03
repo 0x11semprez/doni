@@ -1,0 +1,149 @@
+================================================================================
+Metadata line
+================================================================================
+
+-> always be grateful.
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (metadata_line
+    (metadata_text)))
+
+================================================================================
+Use declarations
+================================================================================
+
+use std::math;
+use std::io;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (use_declaration
+    (use_path
+      (identifier)
+      (identifier)))
+  (use_declaration
+    (use_path
+      (identifier)
+      (identifier))))
+
+================================================================================
+Constructor block with variable
+================================================================================
+
+constructor {
+  sound kick = load("kick.wav");
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (constructor_block
+    (block_body
+      (variable_declaration
+        (type_name)
+        name: (identifier)
+        (function_call
+          function: (identifier)
+          (argument_list
+            (string_literal)))))))
+
+================================================================================
+Realtime block with method chain
+================================================================================
+
+realtime {
+  kick.play();
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (realtime_block
+    (block_body
+      (expression_statement
+        (method_call
+          object: (identifier)
+          method: (identifier)
+          (argument_list))))))
+
+================================================================================
+For loop
+================================================================================
+
+constructor {
+  for (const auto& sample : samples) {
+    sample.play();
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (constructor_block
+    (block_body
+      (for_loop
+        (for_binding
+          name: (identifier))
+        (identifier)
+        (block_body
+          (expression_statement
+            (method_call
+              object: (identifier)
+              method: (identifier)
+              (argument_list))))))))
+
+================================================================================
+Print statement
+================================================================================
+
+meta {
+  cout << "BPM: " << endl;
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (meta_block
+    (block_body
+      (print_statement
+        (string_literal)))))
+
+================================================================================
+Error propagation
+================================================================================
+
+constructor {
+  sound kick = load("kick.wav")??;
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (constructor_block
+    (block_body
+      (variable_declaration
+        (type_name)
+        name: (identifier)
+        (error_propagation
+          (function_call
+            function: (identifier)
+            (argument_list
+              (string_literal))))))))
+
+================================================================================
+Comment
+================================================================================
+
+// this is a comment
+constructor {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (comment)
+  (constructor_block
+    (block_body)))
