@@ -283,7 +283,7 @@ mod tests {
     #[test]
     fn formatting_already_formatted_gives_no_edits() {
         let edits = formatting_edits("meta {\n    print << 1\n}\n").unwrap();
-        assert!(edits.is_empty());
+        assert_eq!(edits, Vec::<TextEdit>::new());
     }
 
     #[test]
