@@ -1,4 +1,4 @@
-use crate::error::{DoniError, ErrorKind, SourceLocation, Suggestion};
+use crate::error::{DoniError, ErrorCode, ErrorKind, SourceLocation, Suggestion};
 use crate::lexer::{Span, Token, TokenKind};
 use crate::parser::ast::{
     Block, BlockKind, Expr, ForBinding, ForLoop, FunctionCall, MemberAccess, MethodCall, PrintLn,
@@ -36,19 +36,25 @@ impl Parser {
                 TokenKind::Use => uses.push(self.parse_use()?),
                 TokenKind::Constructor => {
                     if constructor.is_some() {
-                        return Err(self.error("duplicate constructor block"));
+                        return Err(self
+                            .error("duplicate constructor block")
+                            .with_code(ErrorCode::E008));
                     }
                     constructor = Some(self.parse_block(BlockKind::Constructor)?);
                 }
                 TokenKind::Meta => {
                     if meta.is_some() {
-                        return Err(self.error("duplicate meta block"));
+                        return Err(self
+                            .error("duplicate meta block")
+                            .with_code(ErrorCode::E008));
                     }
                     meta = Some(self.parse_block(BlockKind::Meta)?);
                 }
                 TokenKind::Realtime => {
                     if realtime.is_some() {
-                        return Err(self.error("duplicate realtime block"));
+                        return Err(self
+                            .error("duplicate realtime block")
+                            .with_code(ErrorCode::E008));
                     }
                     realtime = Some(self.parse_block(BlockKind::Realtime)?);
                 }
@@ -60,7 +66,8 @@ impl Parser {
                             "expected 'use', 'constructor', 'meta', or 'realtime', found '{}'",
                             token.lexeme
                         ),
-                    ));
+                    )
+                    .with_code(ErrorCode::E001));
                 }
             }
         }
@@ -170,7 +177,7 @@ impl Parser {
                 self.advance();
                 TypeName::Skit
             }
-            _ => return Err(self.error("expected type name")),
+            _ => return Err(self.error("expected type name").with_code(ErrorCode::E001)),
         };
 
         let name = self.expect_identifier()?;
@@ -391,6 +398,7 @@ impl Parser {
                 let span = self.current_span();
                 let value: i64 = self.peek_lexeme().parse().map_err(|_| {
                     Self::error_at(&span, format!("invalid integer '{}'", self.peek_lexeme()))
+                        .with_code(ErrorCode::E010)
                 })?;
                 self.advance();
                 Ok(Expr::IntLiteral(value, span))
@@ -399,6 +407,7 @@ impl Parser {
                 let span = self.current_span();
                 let value: f64 = self.peek_lexeme().parse().map_err(|_| {
                     Self::error_at(&span, format!("invalid float '{}'", self.peek_lexeme()))
+                        .with_code(ErrorCode::E010)
                 })?;
                 self.advance();
                 Ok(Expr::FloatLiteral(value, span))
@@ -429,7 +438,8 @@ impl Parser {
                 Err(Self::error_at(
                     &token.span,
                     format!("expected expression, found '{}'", token.lexeme),
-                ))
+                )
+                .with_code(ErrorCode::E001))
             }
         }
     }
@@ -464,7 +474,9 @@ impl Parser {
                 span,
             }))
         } else {
-            Err(self.error("expected '(' or string after 'load::'"))
+            Err(self
+                .error("expected '(' or string after 'load::'")
+                .with_code(ErrorCode::E009))
         }
     }
 
@@ -540,7 +552,8 @@ impl Parser {
             Err(Self::error_at(
                 &token.span,
                 format!("expected {kind:?}, found '{}'", token.lexeme),
-            ))
+            )
+            .with_code(ErrorCode::E004))
         }
     }
 
@@ -552,7 +565,8 @@ impl Parser {
             let mut err = Self::error_at(
                 &token.span,
                 format!("expected identifier, found '{}'", token.lexeme),
-            );
+            )
+            .with_code(ErrorCode::E002);
             if let Some(suggestion) = Self::suggest_identifier(&token.lexeme) {
                 err = err.with_suggestion(Suggestion {
                     message: format!("did you mean '{suggestion}'?"),

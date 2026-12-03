@@ -1,4 +1,4 @@
-use crate::error::{DoniError, ErrorKind, SourceLocation};
+use crate::error::{DoniError, ErrorCode, ErrorKind, SourceLocation};
 use crate::lexer::token::{Span, Token, TokenKind};
 
 #[derive(Debug)]
@@ -105,7 +105,9 @@ impl Lexer {
             c if c.is_ascii_digit() => self.number(),
             c if c.is_ascii_alphabetic() || c == '_' => self.identifier(),
             _ => {
-                return Err(self.make_error(format!("unexpected character '{c}'")));
+                return Err(self
+                    .make_error(format!("unexpected character '{c}'"))
+                    .with_code(ErrorCode::E001));
             }
         }
 
@@ -122,7 +124,9 @@ impl Lexer {
         }
 
         if self.is_at_end() {
-            return Err(self.make_error("unterminated string".to_string()));
+            return Err(self
+                .make_error("unterminated string".to_string())
+                .with_code(ErrorCode::E004));
         }
 
         self.advance(); // closing "
