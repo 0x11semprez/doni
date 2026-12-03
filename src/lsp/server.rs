@@ -96,7 +96,12 @@ impl LanguageServer for DoniLanguageServer {
                     TextDocumentSyncKind::FULL,
                 )),
                 completion_provider: Some(CompletionOptions {
-                    trigger_characters: Some(vec![".".to_string(), ":".to_string()]),
+                    trigger_characters: Some(vec![
+                        ".".to_string(),
+                        ":".to_string(),
+                        "\"".to_string(),
+                        "/".to_string(),
+                    ]),
                     ..CompletionOptions::default()
                 }),
                 hover_provider: Some(HoverProviderCapability::Simple(true)),
@@ -140,12 +145,27 @@ impl LanguageServer for DoniLanguageServer {
 
     async fn completion(&self, params: CompletionParams) -> Result<Option<CompletionResponse>> {
         let uri = &params.text_document_position.text_document.uri;
-        let program = self
-            .documents
-            .lock()
+        let pos = params.text_document_position.position;
+        let base_dir = uri
+            .to_file_path()
             .ok()
-            .and_then(|docs| docs.get(uri).and_then(|d| d.program.clone()));
-        let items = completions::build_completions(program.as_ref());
+            .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+        let items = {
+            let docs = self
+                .documents
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let (source, program) = docs
+                .get(uri)
+                .map_or(("", None), |d| (d.source.as_str(), d.program.as_ref()));
+            completions::complete(
+                source,
+                pos.line,
+                pos.character,
+                base_dir.as_deref(),
+                program,
+            )
+        };
         Ok(Some(CompletionResponse::Array(items)))
     }
 
