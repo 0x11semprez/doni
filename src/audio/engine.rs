@@ -1,4 +1,6 @@
 use crate::audio::command::AudioCommand;
+use crate::audio::device::{CpalBackend, DeviceThread, OutputBackend, POLL_INTERVAL};
+use crate::audio::handoff::HandOff;
 use crate::error::{DoniError, ErrorKind};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::Arc;
@@ -22,6 +24,8 @@ struct PlayingSource {
     frame_pos: f64,
     /// Source frames to advance per output frame (source rate / output rate).
     step: f64,
+    /// Frames per second of the source data.
+    source_rate: u32,
     channels: u16,
     volume: f32,
 }
@@ -46,6 +50,14 @@ impl MixerState {
         }
     }
 
+    /// Switch to a new output rate, keeping every source at its pitch.
+    fn set_output_rate(&mut self, output_rate: u32) {
+        self.output_rate = output_rate.max(1);
+        for source in &mut self.sources {
+            source.step = f64::from(source.source_rate) / f64::from(self.output_rate);
+        }
+    }
+
     fn process_command(&mut self, cmd: AudioCommand) -> bool {
         match cmd {
             AudioCommand::Play {
@@ -61,6 +73,7 @@ impl MixerState {
                         data,
                         frame_pos: 0.0,
                         step: f64::from(sample_rate.max(1)) / f64::from(self.output_rate),
+                        source_rate: sample_rate.max(1),
                         channels,
                         volume: 1.0,
                     });
@@ -130,10 +143,83 @@ impl MixerState {
     }
 }
 
+/// What the audio callback owns: the command queue and the mixer.
+struct AudioState {
+    consumer: Consumer<AudioCommand>,
+    mixer: MixerState,
+}
+
+/// Fills output buffers from the mixer. Cloned into every stream the device
+/// thread opens; all clones share the same mixer state.
+#[derive(Clone)]
+pub struct Renderer {
+    state: Arc<HandOff<AudioState>>,
+    status: Arc<PlaybackStatus>,
+}
+
+impl std::fmt::Debug for Renderer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Renderer").finish_non_exhaustive()
+    }
+}
+
+impl Renderer {
+    /// Fill one interleaved buffer. Called on the audio thread: applies
+    /// pending commands, then mixes. Never allocates or blocks.
+    #[inline]
+    pub fn render(&mut self, data: &mut [f32], channels: usize) {
+        let Some(mut state) = self.state.take() else {
+            // Only during a device switch, before the old stream is gone.
+            data.fill(0.0);
+            return;
+        };
+
+        let mut applied = 0;
+        let mut alive = true;
+        while let Ok(cmd) = state.consumer.pop() {
+            applied += 1;
+            if !state.mixer.process_command(cmd) {
+                alive = false;
+                break;
+            }
+        }
+
+        if alive {
+            state.mixer.mix_into(data, channels);
+        } else {
+            data.fill(0.0);
+        }
+        // Publish `active` before `processed`: a reader that sees the new
+        // count also sees the sources those commands started.
+        self.status
+            .active
+            .store(state.mixer.sources.len(), Ordering::Release);
+        self.status.processed.fetch_add(applied, Ordering::Release);
+
+        // The cell was emptied by `take` above and nobody else fills it.
+        let _ = self.state.put(state);
+    }
+
+    /// Set the mixer's output rate. Called by the device thread between
+    /// streams, when no callback runs.
+    pub fn set_output_rate(&self, rate: u32) {
+        if let Some(mut state) = self.state.take() {
+            state.mixer.set_output_rate(rate);
+            let _ = self.state.put(state);
+        }
+    }
+}
+
+/// Interpreter-side handle to audio playback.
+///
+/// Commands go through a lock-free ring buffer to the audio callback. After
+/// `start`, a device thread keeps the output on the system default device
+/// and moves it when the default changes.
 pub struct AudioEngine {
     producer: Producer<AudioCommand>,
     running: Arc<AtomicBool>,
-    stream: Option<cpal::Stream>,
+    renderer: Renderer,
+    device: Option<DeviceThread>,
     status: Arc<PlaybackStatus>,
     sent: u64,
 }
@@ -152,7 +238,7 @@ impl std::fmt::Debug for AudioEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AudioEngine")
             .field("running", &self.is_running())
-            .field("stream", &self.stream.is_some())
+            .field("device", &self.device.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -161,54 +247,47 @@ impl AudioEngine {
     /// Create new audio engine. Does not start playback.
     pub fn new() -> Result<Self, DoniError> {
         let (producer, consumer) = RingBuffer::new(RING_BUFFER_CAPACITY);
-        let running = Arc::new(AtomicBool::new(false));
-
-        let engine = Self {
-            producer,
-            running,
-            stream: None,
-            status: Arc::new(PlaybackStatus::default()),
-            sent: 0,
+        let status = Arc::new(PlaybackStatus::default());
+        let state = AudioState {
+            consumer,
+            mixer: MixerState::with_output_rate(44_100),
         };
-
-        drop(consumer);
-
-        Ok(engine)
+        Ok(Self {
+            producer,
+            running: Arc::new(AtomicBool::new(false)),
+            renderer: Renderer {
+                state: Arc::new(HandOff::new(state)),
+                status: Arc::clone(&status),
+            },
+            device: None,
+            status,
+            sent: 0,
+        })
     }
 
-    /// Start audio playback on default output device.
+    /// Start playback on the system default output device, and keep
+    /// following it when the default changes.
     #[cfg_attr(coverage_nightly, coverage(off))]
     pub fn start(&mut self) -> Result<(), DoniError> {
-        use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+        self.start_with(CpalBackend, POLL_INTERVAL)
+    }
 
-        let host = cpal::default_host();
-        let device = host
-            .default_output_device()
-            .ok_or_else(|| DoniError::new(ErrorKind::Audio, "no output audio device found"))?;
-
-        let config = device.default_output_config().map_err(|e| {
-            DoniError::new(ErrorKind::Audio, format!("failed to get audio config: {e}"))
-        })?;
-
-        // Recreate ring buffer for audio thread
-        let (producer, consumer) = RingBuffer::new(RING_BUFFER_CAPACITY);
-        self.producer = producer;
-        self.status = Arc::new(PlaybackStatus::default());
-        self.sent = 0;
+    /// Start playback through `backend`, checking for device changes every
+    /// `poll`.
+    pub fn start_with<B: OutputBackend>(
+        &mut self,
+        backend: B,
+        poll: Duration,
+    ) -> Result<(), DoniError> {
+        self.stop();
+        self.device = Some(DeviceThread::spawn(backend, self.renderer(), poll)?);
         self.running.store(true, Ordering::Release);
-
-        let running = Arc::clone(&self.running);
-        let status = Arc::clone(&self.status);
-        let stream = build_output_stream(&device, &config.into(), consumer, running, status)?;
-        stream.play().map_err(|e| {
-            DoniError::new(
-                ErrorKind::Audio,
-                format!("failed to start audio stream: {e}"),
-            )
-        })?;
-
-        self.stream = Some(stream);
         Ok(())
+    }
+
+    /// A renderer that plays this engine's commands.
+    pub fn renderer(&self) -> Renderer {
+        self.renderer.clone()
     }
 
     /// Send command to audio thread. Lock-free.
@@ -237,10 +316,12 @@ impl AudioEngine {
         }
     }
 
-    /// Stop audio engine.
+    /// Stop playback and the device thread.
     pub fn stop(&mut self) {
         self.running.store(false, Ordering::Release);
-        self.stream = None;
+        if let Some(device) = self.device.take() {
+            device.stop();
+        }
     }
 
     pub fn is_running(&self) -> bool {
@@ -253,61 +334,6 @@ impl Drop for AudioEngine {
         let _ = self.send(AudioCommand::Shutdown);
         self.stop();
     }
-}
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-fn build_output_stream(
-    device: &cpal::Device,
-    config: &cpal::StreamConfig,
-    mut consumer: Consumer<AudioCommand>,
-    running: Arc<AtomicBool>,
-    status: Arc<PlaybackStatus>,
-) -> Result<cpal::Stream, DoniError> {
-    use cpal::traits::DeviceTrait;
-
-    let channels = config.channels as usize;
-    let mut mixer = MixerState::with_output_rate(config.sample_rate.0);
-
-    let stream = device
-        .build_output_stream(
-            config,
-            move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                if !running.load(Ordering::Relaxed) {
-                    data.fill(0.0);
-                    return;
-                }
-
-                let mut applied = 0;
-                while let Ok(cmd) = consumer.pop() {
-                    applied += 1;
-                    if !mixer.process_command(cmd) {
-                        data.fill(0.0);
-                        status.active.store(0, Ordering::Release);
-                        status.processed.fetch_add(applied, Ordering::Release);
-                        return;
-                    }
-                }
-
-                mixer.mix_into(data, channels);
-                // Publish `active` before `processed`: a reader that sees the
-                // new count also sees the sources those commands started.
-                status.active.store(mixer.sources.len(), Ordering::Release);
-                status.processed.fetch_add(applied, Ordering::Release);
-            },
-            #[allow(clippy::print_stderr)]
-            move |err| {
-                eprintln!("audio stream error: {err}");
-            },
-            None,
-        )
-        .map_err(|e| {
-            DoniError::new(
-                ErrorKind::Audio,
-                format!("failed to build output stream: {e}"),
-            )
-        })?;
-
-    Ok(stream)
 }
 
 #[cfg(test)]
@@ -356,6 +382,7 @@ mod tests {
             data: Arc::new(vec![0.0; 100]),
             frame_pos: 0.0,
             step: 1.0,
+            source_rate: 44_100,
             channels: 2,
             volume: 1.0,
         };
@@ -635,7 +662,7 @@ mod tests {
         let debug = format!("{engine:?}");
         assert!(debug.contains("AudioEngine"));
         assert!(debug.contains("running"));
-        assert!(debug.contains("stream"));
+        assert!(debug.contains("device"));
     }
 
     #[test]
@@ -815,5 +842,113 @@ mod tests {
         engine.status.active.store(1, Ordering::Release);
         assert!(!engine.is_idle());
         engine.running.store(false, Ordering::Release);
+    }
+
+    /// Backend with one fixed device whose stream does nothing.
+    #[derive(Debug)]
+    struct Silent;
+
+    impl OutputBackend for Silent {
+        type Device = ();
+        type Stream = ();
+
+        fn default_name(&self) -> Option<String> {
+            Some("silent".to_string())
+        }
+
+        fn default_output(&self) -> Result<((), crate::audio::OutputConfig), DoniError> {
+            Ok((
+                (),
+                crate::audio::OutputConfig {
+                    name: "silent".to_string(),
+                    sample_rate: 22_050,
+                    channels: 2,
+                },
+            ))
+        }
+
+        fn start(
+            &self,
+            (): &(),
+            _: &crate::audio::OutputConfig,
+            _: Renderer,
+            _: Arc<AtomicBool>,
+        ) -> Result<(), DoniError> {
+            Ok(())
+        }
+    }
+
+    fn play(id: u64, len: usize) -> AudioCommand {
+        AudioCommand::Play {
+            sample_id: id,
+            data: Arc::new(vec![0.5; len]),
+            sample_rate: 22_050,
+            channels: 1,
+        }
+    }
+
+    #[test]
+    fn start_with_backend_runs_and_stops() {
+        let mut engine = AudioEngine::new().unwrap();
+        engine.start_with(Silent, Duration::from_millis(1)).unwrap();
+        assert!(engine.is_running());
+        assert!(format!("{engine:?}").contains("device: true"));
+
+        engine.send(play(1, 4)).unwrap();
+        assert!(!engine.is_idle());
+        let mut renderer = engine.renderer();
+        let mut out = [0.0_f32; 16];
+        renderer.render(&mut out, 2);
+        assert!(engine.is_idle());
+
+        engine.stop();
+        assert!(!engine.is_running());
+    }
+
+    #[test]
+    fn renderer_outputs_silence_while_state_is_elsewhere() {
+        let engine = AudioEngine::new().unwrap();
+        let mut renderer = engine.renderer();
+        let held = renderer.state.take().unwrap();
+        let mut out = [1.0_f32; 4];
+        renderer.render(&mut out, 2);
+        assert!(out.iter().all(|&s| s == 0.0));
+        renderer.set_output_rate(48_000);
+        assert_eq!(held.mixer.output_rate, 44_100);
+        renderer
+            .state
+            .put(held)
+            .unwrap_or_else(|_| panic!("cell must be empty"));
+    }
+
+    #[test]
+    fn renderer_debug_format() {
+        let engine = AudioEngine::new().unwrap();
+        assert!(format!("{:?}", engine.renderer()).starts_with("Renderer"));
+    }
+
+    #[test]
+    fn renderer_stops_after_shutdown() {
+        let mut engine = AudioEngine::new().unwrap();
+        let mut renderer = engine.renderer();
+        engine.send(play(1, 100)).unwrap();
+        engine.send(AudioCommand::Shutdown).unwrap();
+        engine.send(play(2, 100)).unwrap();
+        let mut out = [1.0_f32; 8];
+        renderer.render(&mut out, 2);
+        assert!(out.iter().all(|&s| s == 0.0));
+        assert_eq!(engine.status.active.load(Ordering::Acquire), 0);
+    }
+
+    #[test]
+    fn output_rate_change_keeps_pitch() {
+        let mut mixer = MixerState::with_output_rate(44_100);
+        mixer.process_command(play(1, 10));
+        mixer.set_output_rate(44_100);
+        assert!((mixer.sources[0].step - 0.5).abs() < 1e-9);
+        mixer.set_output_rate(22_050);
+        assert!((mixer.sources[0].step - 1.0).abs() < 1e-9);
+        mixer.set_output_rate(0);
+        assert_eq!(mixer.output_rate, 1);
     }
 }
