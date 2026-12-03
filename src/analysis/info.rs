@@ -1,3 +1,5 @@
+use crate::analysis::bpm::{detect_bpm, to_mono};
+use crate::analysis::key::{KeyResult, detect_key};
 use crate::sample::Sample;
 
 #[derive(Debug, Clone)]
@@ -8,6 +10,8 @@ pub struct SampleInfo {
     pub total_frames: usize,
     pub peak_amplitude: f32,
     pub rms_level: f32,
+    pub bpm: Option<f64>,
+    pub key: Option<KeyResult>,
 }
 
 /// Analyze a loaded sample and return its properties.
@@ -31,6 +35,10 @@ pub fn analyze(sample: &Sample) -> SampleInfo {
         (sum_squares / sample.data.len() as f64).sqrt() as f32
     };
 
+    let mono = to_mono(&sample.data, sample.channels);
+    let bpm = detect_bpm(&mono, sample.sample_rate);
+    let key = detect_key(&mono, sample.sample_rate);
+
     SampleInfo {
         sample_rate: sample.sample_rate,
         channels: sample.channels,
@@ -38,6 +46,8 @@ pub fn analyze(sample: &Sample) -> SampleInfo {
         total_frames,
         peak_amplitude,
         rms_level,
+        bpm,
+        key,
     }
 }
 
