@@ -1,5 +1,5 @@
 /// <reference types="tree-sitter-cli/dsl" />
-// Tree-sitter grammar for the Doni language.
+// @ts-check
 
 module.exports = grammar({
   name: "doni",
@@ -12,61 +12,71 @@ module.exports = grammar({
     source_file: ($) =>
       seq(
         optional($.metadata_line),
-        repeat(choice($.use_declaration, $.block)),
+        repeat($.use_declaration),
+        repeat(
+          choice(
+            $.constructor_block,
+            $.meta_block,
+            $.realtime_block,
+          ),
+        ),
       ),
 
     // -> always be grateful.
-    metadata_line: ($) => seq("->", $.metadata_text),
+    metadata_line: ($) =>
+      seq("->", $.metadata_text),
 
     metadata_text: (_$) => /[^\n]+/,
 
-    // use std::audio
+    // use std::math;
     use_declaration: ($) =>
       seq(
         "use",
-        $.module_path,
-        optional($.import_list),
-        optional(";"),
+        $.use_path,
+        ";",
       ),
 
-    module_path: ($) =>
-      seq($.identifier, repeat(seq("::", $.identifier))),
-
-    import_list: ($) =>
-      seq("{", commaSep1($.identifier), optional(","), "}"),
-
-    // constructor { ... }, meta { ... }, realtime { ... }
-    block: ($) =>
+    use_path: ($) =>
       seq(
-        field("kind", $.block_keyword),
-        "{",
-        repeat($._statement),
-        "}",
+        $.identifier,
+        repeat(seq("::", $.identifier)),
       ),
 
-    block_keyword: (_$) =>
-      choice("constructor", "meta", "realtime"),
+    // constructor { ... }
+    constructor_block: ($) =>
+      seq("constructor", $.block_body),
+
+    // meta { ... }
+    meta_block: ($) =>
+      seq("meta", $.block_body),
+
+    // realtime { ... }
+    realtime_block: ($) =>
+      seq("realtime", $.block_body),
+
+    block_body: ($) =>
+      seq("{", repeat($._statement), "}"),
 
     _statement: ($) =>
       choice(
         $.variable_declaration,
         $.for_loop,
-        $.if_statement,
         $.print_statement,
         $.return_statement,
         $.expression_statement,
       ),
 
+    // sound kick = load("kick.wav");
     variable_declaration: ($) =>
       seq(
-        field("type", $.type_annotation),
+        $.type_name,
         field("name", $.identifier),
         "=",
-        field("value", $._expression),
+        $._expression,
         ";",
       ),
 
-    type_annotation: ($) =>
+    type_name: ($) =>
       choice(
         "sound",
         "skit",
@@ -75,25 +85,22 @@ module.exports = grammar({
 
     generic_type: ($) =>
       seq(
-        field("name", $.type_identifier),
+        field("name", $.identifier),
         "<",
-        field("param", $.type_identifier),
+        field("type_param", $.identifier),
         ">",
       ),
 
-    type_identifier: (_$) => /[a-zA-Z_][a-zA-Z0-9_]*/,
-
+    // for (const auto& sample : samples) { ... }
     for_loop: ($) =>
       seq(
         "for",
         "(",
         $.for_binding,
         ":",
-        field("iterable", $._expression),
+        $._expression,
         ")",
-        "{",
-        repeat($._statement),
-        "}",
+        $.block_body,
       ),
 
     for_binding: ($) =>
@@ -104,143 +111,83 @@ module.exports = grammar({
         field("name", $.identifier),
       ),
 
-    if_statement: ($) =>
-      seq(
-        "if",
-        "(",
-        field("condition", $._expression),
-        ")",
-        "{",
-        repeat($._statement),
-        "}",
-        optional(seq("else", "{", repeat($._statement), "}")),
-      ),
-
-    // cout << "text" << expr << endl;
+    // cout << "BPM: " << bpm << endl;
     print_statement: ($) =>
       seq(
-        choice("cout", "println"),
+        choice("cout", "init", "music"),
         repeat1(seq("<<", $._expression)),
+        optional(seq("<<", "endl")),
         ";",
       ),
 
-    return_statement: (_$) => seq("return", ";"),
+    return_statement: (_$) =>
+      seq("return", ";"),
 
-    expression_statement: ($) => seq($._expression, ";"),
+    expression_statement: ($) =>
+      seq($._expression, ";"),
 
-    // Expressions — ordered by precedence (lowest to highest)
     _expression: ($) =>
       choice(
         $.error_propagation,
-        $.logical_or,
-        $.logical_and,
-        $.comparison,
-        $.addition,
-        $.multiplication,
-        $.unary,
-        $._primary,
-      ),
-
-    error_propagation: ($) =>
-      seq($._expression, "??"),
-
-    logical_or: ($) =>
-      prec.left(1, seq($._expression, "||", $._expression)),
-
-    logical_and: ($) =>
-      prec.left(2, seq($._expression, "&&", $._expression)),
-
-    comparison: ($) =>
-      prec.left(3, seq(
-        $._expression,
-        field("operator", choice("==", "!=", "<", ">", "<=", ">=")),
-        $._expression,
-      )),
-
-    addition: ($) =>
-      prec.left(4, seq(
-        $._expression,
-        field("operator", choice("+", "-")),
-        $._expression,
-      )),
-
-    multiplication: ($) =>
-      prec.left(5, seq(
-        $._expression,
-        field("operator", choice("*", "/", "%")),
-        $._expression,
-      )),
-
-    unary: ($) =>
-      prec(6, seq(choice("-", "!"), $._expression)),
-
-    _primary: ($) =>
-      choice(
-        $.member_expression,
         $.method_call,
+        $.member_access,
         $.function_call,
         $.namespaced_call,
-        $.parenthesized,
         $.string_literal,
         $.integer_literal,
         $.float_literal,
         $.identifier,
-        "endl",
       ),
 
-    member_expression: ($) =>
-      prec.left(8, seq(
-        field("object", $._primary),
-        ".",
-        field("property", $.identifier),
-      )),
+    // expr??
+    error_propagation: ($) =>
+      prec.left(1, seq($._expression, "??")),
 
+    // obj.method(args)
     method_call: ($) =>
-      prec.left(8, seq(
-        field("object", $._primary),
+      prec.left(2, seq(
+        field("object", $._expression),
         ".",
         field("method", $.identifier),
-        "(",
-        optional($.argument_list),
-        ")",
+        $.argument_list,
       )),
 
+    // obj.member
+    member_access: ($) =>
+      prec.left(2, seq(
+        field("object", $._expression),
+        ".",
+        field("member", $.identifier),
+      )),
+
+    // func(args)
     function_call: ($) =>
-      prec(7, seq(
+      prec(3, seq(
         field("function", $.identifier),
-        "(",
-        optional($.argument_list),
-        ")",
+        $.argument_list,
       )),
 
-    // std::audio::load(...)
+    // std::func(args)
     namespaced_call: ($) =>
-      prec(7, seq(
-        field("namespace", $.module_path),
+      prec(3, seq(
+        field("namespace", $.identifier),
         "::",
         field("function", $.identifier),
-        "(",
-        optional($.argument_list),
-        ")",
+        $.argument_list,
       )),
 
-    argument_list: ($) => commaSep1($._expression),
+    argument_list: ($) =>
+      seq("(", optional(seq($._expression, repeat(seq(",", $._expression)))), ")"),
 
-    parenthesized: ($) => seq("(", $._expression, ")"),
+    // Literals
+    string_literal: (_$) => /"[^"]*"/,
+    integer_literal: (_$) => /\d+/,
+    float_literal: (_$) => /\d+\.\d+/,
 
-    string_literal: (_$) =>
-      seq('"', /[^"\\]*(?:\\.[^"\\]*)*/, '"'),
+    // Identifier
+    identifier: (_$) => /[a-zA-Z_]\w*/,
 
-    integer_literal: (_$) => /[0-9]+/,
-
-    float_literal: (_$) => /[0-9]+\.[0-9]+/,
-
-    identifier: (_$) => /[a-zA-Z_][a-zA-Z0-9_]*/,
-
-    comment: (_$) => token(seq("//", /[^\n]*/)),
+    // Comments
+    comment: (_$) => token(seq("//", /.*/)),
   },
 });
-
-function commaSep1(rule) {
-  return seq(rule, repeat(seq(",", rule)));
-}
