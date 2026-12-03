@@ -51,7 +51,8 @@ fn end_line(token: &Token) -> usize {
 
 fn layout(tokens: &[Token]) -> String {
     let lines = group_by_line(tokens);
-    let mut out = String::new();
+    let mut out =
+        String::with_capacity(tokens.iter().map(|t| t.lexeme.len() + 1).sum::<usize>() * 5 / 4);
     let mut depth: usize = 0;
     let mut prev: Option<&[&Token]> = None;
 
@@ -70,7 +71,7 @@ fn layout(tokens: &[Token]) -> String {
 
         let leading_closers = line.iter().take_while(|t| is_closer(&t.kind)).count();
         let indent = depth.saturating_sub(leading_closers);
-        out.push_str(&" ".repeat(indent * INDENT_WIDTH));
+        push_spaces(&mut out, indent * INDENT_WIDTH);
 
         let mut before: Option<&Token> = None;
         for token in line {
@@ -91,6 +92,17 @@ fn layout(tokens: &[Token]) -> String {
     }
 
     out
+}
+
+/// Append `n` spaces without allocating a temporary string.
+fn push_spaces(out: &mut String, n: usize) {
+    const SPACES: &str = "                                ";
+    let mut left = n;
+    while left > 0 {
+        let chunk = left.min(SPACES.len());
+        out.push_str(&SPACES[..chunk]);
+        left -= chunk;
+    }
 }
 
 fn group_by_line(tokens: &[Token]) -> Vec<Vec<&Token>> {

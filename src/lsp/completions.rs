@@ -1,4 +1,6 @@
-use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind};
+use std::path::{Path, PathBuf};
+
+use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind, InsertTextFormat};
 
 use crate::lexer::TokenKind;
 use crate::parser::ast::{Block, Program, Statement};
@@ -31,6 +33,195 @@ const KEYWORDS: &[&str] = &[
 
 /// Built-in effect names available in Doni.
 const EFFECTS: &[&str] = &["gain", "delay", "reverb", "eq"];
+
+/// Methods available on a `sound` value, with a short description.
+const SOUND_METHODS: &[(&str, &str, &str)] = &[
+    ("play", "play()", "start playback"),
+    ("stop", "stop()", "stop playback"),
+    ("gain", "gain(${1:0.8})", "set volume (0.0 to 1.0)"),
+    ("volume", "volume(${1:0.8})", "set volume (0.0 to 1.0)"),
+    ("reverb", "reverb(${1:0.3})", "reverb wet mix"),
+    ("delay", "delay(${1:0.25})", "delay time in seconds"),
+    ("bpm", "bpm()", "tempo estimate"),
+    ("key", "key()", "musical key"),
+    ("duration", "duration()", "length in seconds"),
+    ("sampleRate", "sampleRate()", "frames per second"),
+    ("channels", "channels()", "channel count"),
+    ("numSamples", "numSamples()", "number of samples"),
+    (
+        "arraySamples",
+        "arraySamples()",
+        "samples as a vector<double>",
+    ),
+    ("peak", "peak()", "peak amplitude"),
+    ("rms", "rms()", "RMS level"),
+    ("name", "name", "file the sound was loaded from"),
+];
+
+/// Snippets offered at the start of a statement: label, body, description.
+const SNIPPETS: &[(&str, &str, &str)] = &[
+    (
+        "constructor",
+        "constructor {\n\t$0\n}",
+        "block run once on the file I/O thread",
+    ),
+    (
+        "realtime",
+        "realtime {\n\t$0\n}",
+        "block run on the audio thread",
+    ),
+    (
+        "meta",
+        "meta {\n\t$0\n}",
+        "block run on the interpreter thread",
+    ),
+    (
+        "use",
+        "use std::${1|audio,io,effects,math|}",
+        "import a standard module",
+    ),
+    (
+        "sound",
+        "sound ${1:name} = load(\"${2:file.wav}\")",
+        "load a sound from a file",
+    ),
+    (
+        "load",
+        "load(\"${1:file.wav}\")",
+        "load a sound from a file",
+    ),
+    (
+        "for",
+        "for (const auto& ${1:x} : ${2:xs}) {\n\t$0\n}",
+        "loop over a vector",
+    ),
+    ("println", "println << $0", "print a line"),
+];
+
+/// Audio file extensions offered inside `load("...")`.
+const AUDIO_EXTENSIONS: &[&str] = &["wav", "mp3", "flac", "ogg", "aiff", "aif", "m4a", "caf"];
+
+/// What the cursor is in front of, deciding which completions make sense.
+#[derive(Debug, PartialEq, Eq)]
+enum Context<'a> {
+    /// Inside the string of `load("…`, with the path typed so far.
+    LoadPath(&'a str),
+    /// Right after `name.`.
+    Member,
+    /// Anywhere else.
+    General,
+}
+
+fn context_at(line_before_cursor: &str) -> Context<'_> {
+    if let Some(open) = line_before_cursor.rfind("load(\"") {
+        let typed = &line_before_cursor[open + "load(\"".len()..];
+        if !typed.contains('"') {
+            return Context::LoadPath(typed);
+        }
+    }
+    let word_start = line_before_cursor
+        .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .map_or(0, |i| i + 1);
+    if line_before_cursor[..word_start].ends_with('.') {
+        Context::Member
+    } else {
+        Context::General
+    }
+}
+
+/// Completions at a 0-based `line`/`character` (UTF-16 column, treated as
+/// characters) of `source`. `base_dir` is the document's directory, used to
+/// complete file paths in `load("...")`.
+pub fn complete(
+    source: &str,
+    line: u32,
+    character: u32,
+    base_dir: Option<&Path>,
+    program: Option<&Program>,
+) -> Vec<CompletionItem> {
+    let text = source.lines().nth(line as usize).unwrap_or("");
+    let cut = text
+        .char_indices()
+        .nth(character as usize)
+        .map_or(text.len(), |(i, _)| i);
+    match context_at(&text[..cut]) {
+        Context::LoadPath(typed) => path_completions(base_dir, typed),
+        Context::Member => member_completions(),
+        Context::General => {
+            let mut items = snippet_completions();
+            items.extend(build_completions(program));
+            items
+        }
+    }
+}
+
+fn snippet(label: &str, body: &str, detail: &str, kind: CompletionItemKind) -> CompletionItem {
+    CompletionItem {
+        label: label.to_string(),
+        kind: Some(kind),
+        detail: Some(detail.to_string()),
+        insert_text: Some(body.to_string()),
+        insert_text_format: Some(InsertTextFormat::SNIPPET),
+        ..CompletionItem::default()
+    }
+}
+
+fn snippet_completions() -> Vec<CompletionItem> {
+    SNIPPETS
+        .iter()
+        .map(|(label, body, detail)| snippet(label, body, detail, CompletionItemKind::SNIPPET))
+        .collect()
+}
+
+fn member_completions() -> Vec<CompletionItem> {
+    SOUND_METHODS
+        .iter()
+        .map(|(label, body, detail)| snippet(label, body, detail, CompletionItemKind::METHOD))
+        .collect()
+}
+
+/// Directories and audio files under `base_dir` matching the typed path.
+/// `typed` may contain directories (`samples/dr`); only its last part is
+/// filtered.
+fn path_completions(base_dir: Option<&Path>, typed: &str) -> Vec<CompletionItem> {
+    let (dir_part, _) = typed.rsplit_once('/').unwrap_or(("", typed));
+    let dir: PathBuf = if Path::new(dir_part).is_absolute() {
+        PathBuf::from(dir_part)
+    } else {
+        base_dir
+            .map_or_else(PathBuf::new, Path::to_path_buf)
+            .join(dir_part)
+    };
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+
+    let mut items: Vec<CompletionItem> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            if name.starts_with('.') {
+                return None;
+            }
+            let is_dir = entry.file_type().ok()?.is_dir();
+            let is_audio = Path::new(&name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| AUDIO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+            (is_dir || is_audio).then(|| CompletionItem {
+                label: if is_dir { format!("{name}/") } else { name },
+                kind: Some(if is_dir {
+                    CompletionItemKind::FOLDER
+                } else {
+                    CompletionItemKind::FILE
+                }),
+                ..CompletionItem::default()
+            })
+        })
+        .collect();
+    items.sort_by(|a, b| a.label.cmp(&b.label));
+    items
+}
 
 /// Build the full completion list for a given document state.
 pub fn build_completions(program: Option<&Program>) -> Vec<CompletionItem> {
@@ -311,6 +502,87 @@ mod tests {
         assert!(hover.contains("declared variable"));
         assert!(find_variable_in_program(&prog, "missing").is_none());
         assert!(hover_for_identifier("missing", Some(&prog)).is_none());
+    }
+
+    #[test]
+    fn context_detection() {
+        assert_eq!(
+            context_at("    sound a = load(\"sa"),
+            Context::LoadPath("sa")
+        );
+        assert_eq!(
+            context_at("    sound a = load(\"a.wav\")"),
+            Context::General
+        );
+        assert_eq!(context_at("    kick.pl"), Context::Member);
+        assert_eq!(context_at("    kick."), Context::Member);
+        assert_eq!(context_at("    kick"), Context::General);
+    }
+
+    #[test]
+    fn general_completions_start_with_snippets() {
+        let items = complete("meta {\n    \n}", 1, 4, None, None);
+        let ctor = items.iter().find(|i| i.label == "constructor").unwrap();
+        assert_eq!(ctor.insert_text_format, Some(InsertTextFormat::SNIPPET));
+        assert!(ctor.insert_text.as_deref().unwrap().contains("$0"));
+        assert!(
+            items
+                .iter()
+                .any(|i| i.kind == Some(CompletionItemKind::KEYWORD))
+        );
+    }
+
+    #[test]
+    fn member_completions_after_dot() {
+        let items = complete("realtime {\n    kick.\n}", 1, 9, None, None);
+        assert!(
+            items
+                .iter()
+                .all(|i| i.kind == Some(CompletionItemKind::METHOD))
+        );
+        assert!(items.iter().any(|i| i.label == "play"));
+    }
+
+    #[test]
+    fn path_completions_list_audio_files_and_dirs() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("samples")).unwrap();
+        std::fs::create_dir(dir.path().join(".git")).unwrap();
+        std::fs::write(dir.path().join("kick.WAV"), b"").unwrap();
+        std::fs::write(dir.path().join("notes.txt"), b"").unwrap();
+        std::fs::write(dir.path().join("samples").join("snare.flac"), b"").unwrap();
+
+        let src = "constructor {\n    sound k = load(\"\n}";
+        let labels: Vec<String> = complete(src, 1, 20, Some(dir.path()), None)
+            .into_iter()
+            .map(|i| i.label)
+            .collect();
+        assert_eq!(labels, ["kick.WAV", "samples/"]);
+
+        let src = "constructor {\n    sound k = load(\"samples/sn\n}";
+        let items = complete(src, 1, 30, Some(dir.path()), None);
+        assert_eq!(items[0].label, "snare.flac");
+        assert_eq!(items[0].kind, Some(CompletionItemKind::FILE));
+
+        let abs = format!(
+            "constructor {{\n    sound k = load(\"{}/\n}}",
+            dir.path().display()
+        );
+        let col = abs.lines().nth(1).unwrap().chars().count() as u32;
+        assert_eq!(complete(&abs, 1, col, None, None).len(), 2);
+    }
+
+    #[test]
+    fn path_completions_in_missing_dir_are_empty() {
+        let src = "constructor {\n    sound k = load(\"nope/\n}";
+        assert_eq!(complete(src, 1, 25, None, None).len(), 0);
+    }
+
+    #[test]
+    fn cursor_past_line_end_uses_whole_line() {
+        let items = complete("kick.", 0, 99, None, None);
+        assert!(items.iter().any(|i| i.label == "rms"));
+        assert_ne!(complete("", 5, 0, None, None).len(), 0);
     }
 
     #[test]
