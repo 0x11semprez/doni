@@ -2,16 +2,26 @@ use crate::audio::command::AudioCommand;
 use crate::error::{DoniError, ErrorKind};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::time::Duration;
 
 const RING_BUFFER_CAPACITY: usize = 1024;
+
+/// Most sources the mixer plays at once. Reserved up front so the audio
+/// thread never grows the source list.
+const MAX_SOURCES: usize = 64;
+
+/// Output rate assumed by `MixerState::new` in tests.
+#[cfg(test)]
+const DEFAULT_OUTPUT_RATE: u32 = 44_100;
 
 struct PlayingSource {
     sample_id: u64,
     data: Arc<Vec<f32>>,
-    position: usize,
-    #[allow(dead_code)]
-    sample_rate: u32,
+    /// Read position in source frames. Fractional when resampling.
+    frame_pos: f64,
+    /// Source frames to advance per output frame (source rate / output rate).
+    step: f64,
     channels: u16,
     volume: f32,
 }
@@ -19,13 +29,20 @@ struct PlayingSource {
 struct MixerState {
     sources: Vec<PlayingSource>,
     master_volume: f32,
+    output_rate: u32,
 }
 
 impl MixerState {
-    const fn new() -> Self {
+    #[cfg(test)]
+    fn new() -> Self {
+        Self::with_output_rate(DEFAULT_OUTPUT_RATE)
+    }
+
+    fn with_output_rate(output_rate: u32) -> Self {
         Self {
-            sources: Vec::new(),
+            sources: Vec::with_capacity(MAX_SOURCES),
             master_volume: 1.0,
+            output_rate: output_rate.max(1),
         }
     }
 
@@ -37,14 +54,17 @@ impl MixerState {
                 sample_rate,
                 channels,
             } => {
-                self.sources.push(PlayingSource {
-                    sample_id,
-                    data,
-                    position: 0,
-                    sample_rate,
-                    channels,
-                    volume: 1.0,
-                });
+                // Dropping the play request beats allocating on the audio thread.
+                if self.sources.len() < MAX_SOURCES && channels > 0 {
+                    self.sources.push(PlayingSource {
+                        sample_id,
+                        data,
+                        frame_pos: 0.0,
+                        step: f64::from(sample_rate.max(1)) / f64::from(self.output_rate),
+                        channels,
+                        volume: 1.0,
+                    });
+                }
                 true
             }
             AudioCommand::Stop { sample_id } => {
@@ -78,20 +98,28 @@ impl MixerState {
         output.fill(0.0);
         self.sources.retain_mut(|source| {
             let src_data = &source.data;
+            let src_channels = source.channels as usize;
+            let frames = src_data.len() / src_channels;
             let vol = source.volume * self.master_volume;
 
             for frame in output.chunks_mut(out_channels) {
-                if source.position >= src_data.len() {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let index = source.frame_pos as usize;
+                if index >= frames {
                     return false;
                 }
+                #[allow(clippy::cast_possible_truncation)]
+                let frac = (source.frame_pos - source.frame_pos.floor()) as f32;
+                let next = if index + 1 < frames { index + 1 } else { index };
+
                 for (ch, sample) in frame.iter_mut().enumerate() {
-                    let src_ch = ch % source.channels as usize;
-                    let idx = source.position + src_ch;
-                    if idx < src_data.len() {
-                        *sample = src_data[idx].mul_add(vol, *sample);
-                    }
+                    let src_ch = ch % src_channels;
+                    let a = src_data[index * src_channels + src_ch];
+                    let b = src_data[next * src_channels + src_ch];
+                    let value = (b - a).mul_add(frac, a);
+                    *sample = value.mul_add(vol, *sample);
                 }
-                source.position += source.channels as usize;
+                source.frame_pos += source.step;
             }
             true
         });
@@ -106,6 +134,18 @@ pub struct AudioEngine {
     producer: Producer<AudioCommand>,
     running: Arc<AtomicBool>,
     stream: Option<cpal::Stream>,
+    status: Arc<PlaybackStatus>,
+    sent: u64,
+}
+
+/// Counters the audio thread publishes so other threads can tell when
+/// playback is over without locking.
+#[derive(Debug, Default)]
+struct PlaybackStatus {
+    /// Commands the audio thread has applied.
+    processed: AtomicU64,
+    /// Sources still playing after the last callback.
+    active: AtomicUsize,
 }
 
 impl std::fmt::Debug for AudioEngine {
@@ -127,6 +167,8 @@ impl AudioEngine {
             producer,
             running,
             stream: None,
+            status: Arc::new(PlaybackStatus::default()),
+            sent: 0,
         };
 
         drop(consumer);
@@ -135,6 +177,7 @@ impl AudioEngine {
     }
 
     /// Start audio playback on default output device.
+    #[cfg_attr(coverage_nightly, coverage(off))]
     pub fn start(&mut self) -> Result<(), DoniError> {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
@@ -150,10 +193,13 @@ impl AudioEngine {
         // Recreate ring buffer for audio thread
         let (producer, consumer) = RingBuffer::new(RING_BUFFER_CAPACITY);
         self.producer = producer;
+        self.status = Arc::new(PlaybackStatus::default());
+        self.sent = 0;
         self.running.store(true, Ordering::Release);
 
         let running = Arc::clone(&self.running);
-        let stream = build_output_stream(&device, &config.into(), consumer, running)?;
+        let status = Arc::clone(&self.status);
+        let stream = build_output_stream(&device, &config.into(), consumer, running, status)?;
         stream.play().map_err(|e| {
             DoniError::new(
                 ErrorKind::Audio,
@@ -169,7 +215,26 @@ impl AudioEngine {
     pub fn send(&mut self, command: AudioCommand) -> Result<(), DoniError> {
         self.producer
             .push(command)
-            .map_err(|_| DoniError::new(ErrorKind::Audio, "audio command buffer full"))
+            .map_err(|_| DoniError::new(ErrorKind::Audio, "audio command buffer full"))?;
+        self.sent += 1;
+        Ok(())
+    }
+
+    /// True once the audio thread has applied every command sent so far and
+    /// no source is still playing. Always true when the engine is stopped.
+    pub fn is_idle(&self) -> bool {
+        if !self.is_running() {
+            return true;
+        }
+        self.status.processed.load(Ordering::Acquire) >= self.sent
+            && self.status.active.load(Ordering::Acquire) == 0
+    }
+
+    /// Block until playback is over, checking every `poll` interval.
+    pub fn wait_until_idle(&self, poll: Duration) {
+        while !self.is_idle() {
+            std::thread::sleep(poll);
+        }
     }
 
     /// Stop audio engine.
@@ -190,16 +255,18 @@ impl Drop for AudioEngine {
     }
 }
 
+#[cfg_attr(coverage_nightly, coverage(off))]
 fn build_output_stream(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
     mut consumer: Consumer<AudioCommand>,
     running: Arc<AtomicBool>,
+    status: Arc<PlaybackStatus>,
 ) -> Result<cpal::Stream, DoniError> {
     use cpal::traits::DeviceTrait;
 
     let channels = config.channels as usize;
-    let mut mixer = MixerState::new();
+    let mut mixer = MixerState::with_output_rate(config.sample_rate.0);
 
     let stream = device
         .build_output_stream(
@@ -210,14 +277,22 @@ fn build_output_stream(
                     return;
                 }
 
+                let mut applied = 0;
                 while let Ok(cmd) = consumer.pop() {
+                    applied += 1;
                     if !mixer.process_command(cmd) {
                         data.fill(0.0);
+                        status.active.store(0, Ordering::Release);
+                        status.processed.fetch_add(applied, Ordering::Release);
                         return;
                     }
                 }
 
                 mixer.mix_into(data, channels);
+                // Publish `active` before `processed`: a reader that sees the
+                // new count also sees the sources those commands started.
+                status.active.store(mixer.sources.len(), Ordering::Release);
+                status.processed.fetch_add(applied, Ordering::Release);
             },
             #[allow(clippy::print_stderr)]
             move |err| {
@@ -236,6 +311,7 @@ fn build_output_stream(
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -278,12 +354,12 @@ mod tests {
         let source = PlayingSource {
             sample_id: 1,
             data: Arc::new(vec![0.0; 100]),
-            position: 0,
-            sample_rate: 44100,
+            frame_pos: 0.0,
+            step: 1.0,
             channels: 2,
             volume: 1.0,
         };
-        assert_eq!(source.position, 0);
+        assert!(source.frame_pos.abs() < f64::EPSILON);
         assert_eq!(source.data.len(), 100);
     }
 
@@ -652,4 +728,92 @@ mod tests {
     //
     // engine_start_on_headless exercises start() but cannot assert on the
     // callback paths. On CI (headless), start() returns Err immediately.
+
+    #[test]
+    fn mixer_resamples_to_output_rate() {
+        // 22.05 kHz source on a 44.1 kHz output: each source frame spans two
+        // output frames, with linear interpolation in between.
+        let mut mixer = MixerState::with_output_rate(44_100);
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![0.0, 1.0, 0.0]),
+            sample_rate: 22_050,
+            channels: 1,
+        });
+        let mut output = vec![0.0; 4];
+        mixer.mix_into(&mut output, 1);
+        let expected = [0.0, 0.5, 1.0, 0.5];
+        for (got, want) in output.iter().zip(expected) {
+            assert!((got - want).abs() < 1e-6, "{output:?}");
+        }
+    }
+
+    #[test]
+    fn mixer_same_rate_is_untouched() {
+        let mut mixer = MixerState::with_output_rate(48_000);
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![0.1, 0.2, 0.3]),
+            sample_rate: 48_000,
+            channels: 1,
+        });
+        let mut output = vec![0.0; 3];
+        mixer.mix_into(&mut output, 1);
+        assert!((output[2] - 0.3).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn mixer_never_grows_past_capacity() {
+        let mut mixer = MixerState::new();
+        let capacity = mixer.sources.capacity();
+        for id in 0..(MAX_SOURCES as u64 + 10) {
+            mixer.process_command(AudioCommand::Play {
+                sample_id: id,
+                data: Arc::new(vec![0.0; 4]),
+                sample_rate: 44_100,
+                channels: 1,
+            });
+        }
+        assert_eq!(mixer.sources.len(), MAX_SOURCES);
+        assert_eq!(mixer.sources.capacity(), capacity);
+    }
+
+    #[test]
+    fn mixer_ignores_zero_channel_sources() {
+        let mut mixer = MixerState::new();
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![0.0; 4]),
+            sample_rate: 44_100,
+            channels: 0,
+        });
+        assert!(mixer.sources.is_empty());
+    }
+
+    #[test]
+    fn stopped_engine_is_idle() {
+        let engine = AudioEngine::new().unwrap();
+        assert!(engine.is_idle());
+    }
+
+    #[test]
+    fn running_engine_waits_for_audio_thread() {
+        let mut engine = AudioEngine::new().unwrap();
+        engine.running.store(true, Ordering::Release);
+        engine.send(AudioCommand::StopAll).unwrap();
+        assert!(!engine.is_idle());
+
+        let status = Arc::clone(&engine.status);
+        let audio_thread = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            status.processed.fetch_add(1, Ordering::Release);
+        });
+        engine.wait_until_idle(Duration::from_millis(1));
+        assert!(engine.is_idle());
+        audio_thread.join().unwrap();
+
+        engine.status.active.store(1, Ordering::Release);
+        assert!(!engine.is_idle());
+        engine.running.store(false, Ordering::Release);
+    }
 }

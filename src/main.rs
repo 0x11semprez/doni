@@ -1,7 +1,8 @@
 use doni::cli::{Action, Cli};
-use doni::interpreter::{Interpreter, VecSink};
+use doni::interpreter::Interpreter;
 use doni::lexer::Lexer;
 use doni::parser::parse::Parser;
+use doni::runtime::PlaybackSink;
 use std::process::ExitCode;
 
 #[allow(clippy::print_stdout, clippy::print_stderr)]
@@ -28,6 +29,7 @@ fn main() -> ExitCode {
         Action::Eval(code) => run_source(&code, "<eval>"),
         Action::DumpTokens(path) => dump_tokens(&path),
         Action::DumpAst(path) => dump_ast(&path),
+        Action::Format { paths, check } => format_files(&paths, check),
         Action::Repl => {
             println!("doni v{}", env!("CARGO_PKG_VERSION"));
             println!("REPL not yet available. Run 'doni --help' for other options.");
@@ -68,19 +70,71 @@ fn run_source(source: &str, _label: &str) -> ExitCode {
         }
     };
 
-    let sink = VecSink::default();
-    let mut interp = Interpreter::new(sink);
+    let mut interp = Interpreter::new(PlaybackSink::from_env());
     match interp.run(&program) {
         Ok(_) => {
             for line in &interp.output().lines {
                 println!("{line}");
             }
+            let sink = interp.into_sink();
+            if let Some(e) = sink.device_error() {
+                eprintln!("warning: sound disabled: {e}");
+            }
+            // Keep the process (and the audio stream) alive until every
+            // sound has played. Ctrl-C stops early.
+            sink.wait_until_finished();
             ExitCode::SUCCESS
         }
         Err(e) => {
             eprintln!("{e}");
             ExitCode::from(1)
         }
+    }
+}
+
+#[allow(clippy::print_stdout, clippy::print_stderr)]
+fn format_files(paths: &[std::path::PathBuf], check: bool) -> ExitCode {
+    let mut failed = false;
+    let mut unformatted = false;
+
+    for path in paths {
+        let source = match std::fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: cannot read '{}': {e}", path.display());
+                failed = true;
+                continue;
+            }
+        };
+
+        let formatted = match doni::formatter::format_source(&source) {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!("{}: {e}", path.display());
+                failed = true;
+                continue;
+            }
+        };
+
+        if formatted == source {
+            continue;
+        }
+
+        if check {
+            println!("would reformat {}", path.display());
+            unformatted = true;
+        } else if let Err(e) = std::fs::write(path, &formatted) {
+            eprintln!("error: cannot write '{}': {e}", path.display());
+            failed = true;
+        } else {
+            println!("formatted {}", path.display());
+        }
+    }
+
+    if failed || unformatted {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
     }
 }
 

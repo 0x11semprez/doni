@@ -112,6 +112,9 @@ impl<S: CommandSink> Interpreter<S> {
     }
 
     /// Run a full program.
+    ///
+    /// Returns the value of the last statement of the last block that ran,
+    /// so the REPL can echo expression results.
     pub fn run(&mut self, program: &Program) -> Result<Value, DoniError> {
         // Resolve use declarations
         for use_decl in &program.uses {
@@ -119,17 +122,14 @@ impl<S: CommandSink> Interpreter<S> {
         }
 
         // Execute blocks in order: constructor, meta, realtime
-        if let Some(ref block) = program.constructor {
-            self.eval_block(block)?;
+        let mut last = Value::Void;
+        for block in [&program.constructor, &program.meta, &program.realtime]
+            .into_iter()
+            .flatten()
+        {
+            last = self.eval_block(block)?;
         }
-        if let Some(ref block) = program.meta {
-            self.eval_block(block)?;
-        }
-        if let Some(ref block) = program.realtime {
-            self.eval_block(block)?;
-        }
-
-        Ok(Value::Void)
+        Ok(last)
     }
 
     /// Access collected output (from println/print statements).
@@ -161,13 +161,14 @@ impl<S: CommandSink> Interpreter<S> {
     }
 
     fn eval_block(&mut self, block: &Block) -> Result<Value, DoniError> {
+        let mut last = Value::Void;
         for stmt in &block.statements {
-            let result = self.eval_statement(stmt)?;
-            if matches!(result, Value::Void) && matches!(stmt, Statement::Return(_)) {
-                return Ok(Value::Void);
+            last = self.eval_statement(stmt)?;
+            if matches!(stmt, Statement::Return(_)) {
+                break;
             }
         }
-        Ok(Value::Void)
+        Ok(last)
     }
 
     fn eval_statement(&mut self, stmt: &Statement) -> Result<Value, DoniError> {
@@ -715,6 +716,7 @@ fn runtime_error(span: &Span, message: impl Into<String>) -> DoniError {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -1260,5 +1262,118 @@ mod tests {
         let result = run_source("meta { println << \"x\".delay(0.5) << endl; }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    // --- Real sounds ---
+
+    /// Write a mono 8 kHz WAV with `frames` samples and return its directory
+    /// (kept alive by the caller) and path.
+    fn wav_fixture(frames: usize) -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fixture.wav");
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 8000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+        for i in 0..frames {
+            writer
+                .write_sample(if i % 2 == 0 { 8000_i16 } else { -8000 })
+                .unwrap();
+        }
+        writer.finalize().unwrap();
+        (dir, path.display().to_string())
+    }
+
+    fn run_with_sound(frames: usize, meta: &str) -> Result<(VecSink, Output), DoniError> {
+        let (_dir, path) = wav_fixture(frames);
+        let source =
+            format!("constructor {{\n    sound s = load(\"{path}\")\n}}\nmeta {{\n{meta}\n}}\n");
+        run_source(&source).map(|(_, sink, output)| (sink, output))
+    }
+
+    #[test]
+    fn sound_methods_on_real_sample() {
+        let (sink, output) = run_with_sound(
+            4,
+            "s.play()\nplay(s)\ns.gain(0.5)\ns.stop()\ns.reverb(0.3)\ns.delay(0.2)\n\
+             println << s.bpm() << s.key() << s.duration() << s.sampleRate()\n\
+             println << s.channels() << s.numSamples() << s.peak() << s.rms() << s.name",
+        )
+        .unwrap();
+        assert!(matches!(sink.commands[0], AudioCommand::Play { .. }));
+        assert!(matches!(sink.commands[1], AudioCommand::Play { .. }));
+        assert!(matches!(sink.commands[2], AudioCommand::SetVolume { .. }));
+        assert!(matches!(sink.commands[3], AudioCommand::Stop { .. }));
+        assert_eq!(output.lines.len(), 2);
+        assert!(output.lines[1].starts_with("14"), "{:?}", output.lines);
+    }
+
+    #[test]
+    fn empty_sample_has_zero_bpm() {
+        let (_, output) = run_with_sound(0, "println << s.bpm()").unwrap();
+        assert_eq!(output.lines, ["0"]);
+    }
+
+    #[test]
+    fn sample_array_supports_index_and_loop() {
+        let (_, output) = run_with_sound(
+            2,
+            "vector<double> xs = s.arraySamples()\nprintln << xs.0\n\
+             for (const auto& v : xs) {\n    println << v\n}",
+        )
+        .unwrap();
+        assert_eq!(output.lines.len(), 3);
+    }
+
+    #[test]
+    fn sample_array_bad_member_access() {
+        let out_of_bounds =
+            run_with_sound(2, "vector<double> xs = s.arraySamples()\nprintln << xs.9").unwrap_err();
+        assert!(out_of_bounds.message.contains("out of bounds"));
+
+        let unknown = run_with_sound(
+            2,
+            "vector<double> xs = s.arraySamples()\nprintln << xs.size",
+        )
+        .unwrap_err();
+        assert!(unknown.message.contains("Set has no property"));
+    }
+
+    #[test]
+    fn unknown_sound_property_is_an_error() {
+        let err = run_with_sound(1, "println << s.volume").unwrap_err();
+        assert!(err.message.contains("Sound has no property"));
+    }
+
+    #[test]
+    fn method_missing_argument_is_an_error() {
+        let err = run_with_sound(1, "s.gain()").unwrap_err();
+        assert!(err.message.contains("requires argument"));
+    }
+
+    #[test]
+    fn stdlib_function_call() {
+        let (_, _, output) = run_source("meta {\n    println << abs(2.5)\n}").unwrap();
+        assert_eq!(output.lines, ["2.5"]);
+    }
+
+    #[test]
+    fn stdlib_function_error_is_reported() {
+        let err = run_source("meta {\n    println << abs()\n}").unwrap_err();
+        assert!(err.message.contains("takes 1 argument"));
+    }
+
+    #[test]
+    fn skit_accepts_sound() {
+        run_with_sound(1, "skit beat = s\nprintln << beat.name").unwrap();
+    }
+
+    #[test]
+    fn stdlib_argument_error_is_reported() {
+        let err = run_source("meta {\n    println << abs(nosuch())\n}").unwrap_err();
+        assert!(err.message.contains("nosuch"));
     }
 }

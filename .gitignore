@@ -30,3 +30,6 @@ rustc-ice-*.txt
 
 # Claude Code project config (local only)
 CLAUDE.md
+
+# Neovim plugin: compiled tree-sitter parser
+editors/neovim/parser/

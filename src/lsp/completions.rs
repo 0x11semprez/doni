@@ -71,13 +71,10 @@ pub fn build_completions(program: Option<&Program>) -> Vec<CompletionItem> {
 }
 
 fn collect_variables_from_program(program: &Program, items: &mut Vec<CompletionItem>) {
-    if let Some(block) = &program.constructor {
-        collect_variables_from_block(block, items);
-    }
-    if let Some(block) = &program.meta {
-        collect_variables_from_block(block, items);
-    }
-    if let Some(block) = &program.realtime {
+    for block in [&program.constructor, &program.meta, &program.realtime]
+        .into_iter()
+        .flatten()
+    {
         collect_variables_from_block(block, items);
     }
 }
@@ -163,14 +160,17 @@ pub fn identifier_at_position(source: &str, line: u32, character: u32) -> Option
         return None;
     }
 
+    // `col` itself is an identifier character, so the scan finds at least it.
     let start = (0..=col)
         .rev()
         .take_while(|&i| bytes.get(i).is_some_and(|&b| is_ident_char(b)))
-        .last()?;
+        .last()
+        .unwrap_or(col);
     let end = (col..bytes.len())
         .take_while(|&i| bytes.get(i).is_some_and(|&b| is_ident_char(b)))
         .last()
-        .map_or_else(|| col + 1, |i| i + 1);
+        .unwrap_or(col)
+        + 1;
 
     target_line
         .get(start..end)
@@ -183,6 +183,7 @@ fn is_ident_char(b: u8) -> bool {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -272,5 +273,51 @@ mod tests {
         let source = "x";
         assert_eq!(identifier_at_position(source, 0, 99), None);
         assert_eq!(identifier_at_position(source, 5, 0), None);
+    }
+
+    fn program(source: &str) -> Program {
+        let tokens = crate::lexer::Lexer::new(source).tokenize().unwrap();
+        crate::parser::parse::Parser::new(tokens).parse().unwrap()
+    }
+
+    const SOURCE: &str = "constructor {\n    sound kick = load(\"k.wav\")\n    skit beat = kick\n}\n\
+        meta {\n    vector<double> xs = kick.arraySamples()\n    println << 1\n}\n\
+        realtime {\n    sound snare = load(\"s.wav\")\n}\n";
+
+    #[test]
+    fn completions_include_variables_from_every_block() {
+        let prog = program(SOURCE);
+        let items = build_completions(Some(&prog));
+        let vars: Vec<(&str, &str)> = items
+            .iter()
+            .filter(|i| i.kind == Some(CompletionItemKind::VARIABLE))
+            .map(|i| (i.label.as_str(), i.detail.as_deref().unwrap()))
+            .collect();
+        assert_eq!(
+            vars,
+            [
+                ("kick", "variable (sound)"),
+                ("beat", "variable (skit)"),
+                ("xs", "variable (vector<double>)"),
+                ("snare", "variable (sound)"),
+            ]
+        );
+    }
+
+    #[test]
+    fn hover_and_lookup_of_declared_variable() {
+        let prog = program(SOURCE);
+        let hover = hover_for_identifier("snare", Some(&prog)).unwrap();
+        assert!(hover.contains("declared variable"));
+        assert!(find_variable_in_program(&prog, "missing").is_none());
+        assert!(hover_for_identifier("missing", Some(&prog)).is_none());
+    }
+
+    #[test]
+    fn identifier_at_end_of_line() {
+        assert_eq!(
+            identifier_at_position("a kick", 0, 5),
+            Some("kick".to_string())
+        );
     }
 }

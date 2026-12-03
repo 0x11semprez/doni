@@ -4,11 +4,11 @@ use std::sync::Mutex;
 use tower_lsp::jsonrpc::Result;
 use tower_lsp::lsp_types::{
     CompletionOptions, CompletionParams, CompletionResponse, DidChangeTextDocumentParams,
-    DidOpenTextDocumentParams, DidSaveTextDocumentParams, GotoDefinitionParams,
-    GotoDefinitionResponse, Hover, HoverContents, HoverParams, HoverProviderCapability,
-    InitializeParams, InitializeResult, InitializedParams, Location, MarkupContent, MarkupKind,
-    MessageType, OneOf, Position, Range, ServerCapabilities, TextDocumentSyncCapability,
-    TextDocumentSyncKind, Url,
+    DidOpenTextDocumentParams, DidSaveTextDocumentParams, DocumentFormattingParams,
+    GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
+    HoverProviderCapability, InitializeParams, InitializeResult, InitializedParams, Location,
+    MarkupContent, MarkupKind, MessageType, OneOf, Position, Range, ServerCapabilities,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
 };
 use tower_lsp::{Client, LanguageServer};
 
@@ -69,15 +69,18 @@ impl DoniLanguageServer {
             }
         }
 
-        if let Ok(mut docs) = self.documents.lock() {
-            docs.insert(
+        // A panic in another handler poisons the lock; the map itself is
+        // still consistent, so keep serving.
+        self.documents
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(
                 uri.clone(),
                 DocumentState {
                     source: text,
                     program,
                 },
             );
-        }
 
         self.client.publish_diagnostics(uri, diags, None).await;
     }
@@ -98,6 +101,7 @@ impl LanguageServer for DoniLanguageServer {
                 }),
                 hover_provider: Some(HoverProviderCapability::Simple(true)),
                 definition_provider: Some(OneOf::Left(true)),
+                document_formatting_provider: Some(OneOf::Left(true)),
                 ..ServerCapabilities::default()
             },
             ..InitializeResult::default()
@@ -211,9 +215,50 @@ impl LanguageServer for DoniLanguageServer {
         drop(docs);
         Ok(location)
     }
+
+    async fn formatting(&self, params: DocumentFormattingParams) -> Result<Option<Vec<TextEdit>>> {
+        let source = {
+            let Ok(docs) = self.documents.lock() else {
+                return Ok(None);
+            };
+            let Some(doc) = docs.get(&params.text_document.uri) else {
+                return Ok(None);
+            };
+            doc.source.clone()
+        };
+
+        Ok(formatting_edits(&source))
+    }
+}
+
+/// Edits that turn `source` into its formatted form.
+///
+/// `None` when the source does not lex; an empty list when it is already
+/// formatted; otherwise one edit replacing the whole document.
+fn formatting_edits(source: &str) -> Option<Vec<TextEdit>> {
+    let formatted = crate::formatter::format_source(source).ok()?;
+    if formatted == source {
+        return Some(Vec::new());
+    }
+    Some(vec![TextEdit {
+        range: Range::new(Position::new(0, 0), document_end(source)),
+        new_text: formatted,
+    }])
+}
+
+/// Position just past the last character, in UTF-16 code units.
+fn document_end(source: &str) -> Position {
+    let line = source.matches('\n').count();
+    let last_line = source.rsplit('\n').next().unwrap_or("");
+    let character = last_line.encode_utf16().count();
+    Position::new(
+        u32::try_from(line).unwrap_or(u32::MAX),
+        u32::try_from(character).unwrap_or(u32::MAX),
+    )
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -226,8 +271,193 @@ mod tests {
     use super::*;
 
     #[test]
+    fn formatting_replaces_whole_document() {
+        let source = "meta {\nprint<<1\n}";
+        let edits = formatting_edits(source).unwrap();
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].range.start, Position::new(0, 0));
+        assert_eq!(edits[0].range.end, Position::new(2, 1));
+        assert_eq!(edits[0].new_text, "meta {\n    print << 1\n}\n");
+    }
+
+    #[test]
+    fn formatting_already_formatted_gives_no_edits() {
+        let edits = formatting_edits("meta {\n    print << 1\n}\n").unwrap();
+        assert_eq!(edits, Vec::<TextEdit>::new());
+    }
+
+    #[test]
+    fn formatting_skips_unlexable_source() {
+        assert!(formatting_edits("meta { 1 - 2 }").is_none());
+    }
+
+    #[test]
+    fn document_end_counts_utf16() {
+        assert_eq!(document_end("a\n\u{e9}\u{1f3b5}"), Position::new(1, 3));
+        assert_eq!(document_end("a\n"), Position::new(1, 0));
+    }
+
+    #[test]
     fn server_struct_is_debug() {
         fn assert_debug<T: std::fmt::Debug>() {}
         assert_debug::<DoniLanguageServer>();
+    }
+
+    use futures::StreamExt;
+    use serde_json::{Value as Json, json};
+    use tower::{Service, ServiceExt};
+    use tower_lsp::LspService;
+    use tower_lsp::jsonrpc::Request;
+
+    const URI: &str = "file:///tmp/demo.doni";
+
+    /// In-process server. Client notifications are drained in the background
+    /// so `publish_diagnostics` never blocks.
+    struct Harness {
+        service: LspService<DoniLanguageServer>,
+        next_id: i64,
+    }
+
+    impl Harness {
+        async fn start() -> Self {
+            let (service, socket) = LspService::new(DoniLanguageServer::new);
+            tokio::spawn(socket.for_each(|_| async {}));
+            let mut harness = Self {
+                service,
+                next_id: 1,
+            };
+            let init = harness
+                .request("initialize", json!({ "capabilities": {} }))
+                .await;
+            assert!(init["capabilities"]["completionProvider"].is_object());
+            harness.notify("initialized", json!({})).await;
+            harness
+        }
+
+        async fn request(&mut self, method: &'static str, params: Json) -> Json {
+            let id = self.next_id;
+            self.next_id += 1;
+            let req = Request::build(method).id(id).params(params).finish();
+            let resp = self.service.ready().await.unwrap().call(req).await.unwrap();
+            let (_, result) = resp.expect("request must answer").into_parts();
+            result.unwrap()
+        }
+
+        async fn notify(&mut self, method: &'static str, params: Json) {
+            let req = Request::build(method).params(params).finish();
+            let resp = self.service.ready().await.unwrap().call(req).await.unwrap();
+            assert!(resp.is_none());
+        }
+
+        async fn open(&mut self, text: &str) {
+            self.notify(
+                "textDocument/didOpen",
+                json!({ "textDocument": { "uri": URI, "languageId": "doni", "version": 1, "text": text } }),
+            )
+            .await;
+        }
+
+        async fn at(&mut self, method: &'static str, line: u32, character: u32) -> Json {
+            self.request(
+                method,
+                json!({ "textDocument": { "uri": URI }, "position": { "line": line, "character": character } }),
+            )
+            .await
+        }
+    }
+
+    const DOC: &str = "constructor {\n    sound kick = load(\"k.wav\")\n}\nmeta {\n    kick.play()\n    kick.zork()\n}\n";
+
+    #[tokio::test]
+    async fn completion_hover_and_definition() {
+        let mut h = Harness::start().await;
+        h.open(DOC).await;
+
+        let items = h.at("textDocument/completion", 4, 4).await;
+        assert!(
+            items
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|i| i["label"] == "kick")
+        );
+
+        let hover = h.at("textDocument/hover", 4, 5).await;
+        assert!(
+            hover["contents"]["value"]
+                .as_str()
+                .unwrap()
+                .contains("declared variable")
+        );
+
+        let def = h.at("textDocument/definition", 4, 5).await;
+        assert_eq!(def["range"]["start"]["line"], 1);
+
+        // Positions on whitespace or unknown names give no answer.
+        assert!(h.at("textDocument/hover", 4, 0).await.is_null());
+        assert!(h.at("textDocument/definition", 4, 0).await.is_null());
+        assert!(h.at("textDocument/hover", 5, 10).await.is_null());
+        assert!(h.at("textDocument/definition", 5, 10).await.is_null());
+
+        let req = Request::build("shutdown").id(99).finish();
+        let resp = h.service.ready().await.unwrap().call(req).await.unwrap();
+        assert!(resp.unwrap().is_ok());
+    }
+
+    #[tokio::test]
+    async fn unknown_document_gives_empty_answers() {
+        let mut h = Harness::start().await;
+        assert!(h.at("textDocument/hover", 0, 0).await.is_null());
+        assert!(h.at("textDocument/definition", 0, 0).await.is_null());
+        let fmt = h
+            .request("textDocument/formatting", json!({ "textDocument": { "uri": URI }, "options": { "tabSize": 4, "insertSpaces": true } }))
+            .await;
+        assert!(fmt.is_null());
+    }
+
+    #[tokio::test]
+    async fn change_save_and_format() {
+        let mut h = Harness::start().await;
+        h.open("meta {\nprintln << 1\n}").await;
+
+        let edits = h
+            .request("textDocument/formatting", json!({ "textDocument": { "uri": URI }, "options": { "tabSize": 4, "insertSpaces": true } }))
+            .await;
+        assert_eq!(edits[0]["newText"], "meta {\n    println << 1\n}\n");
+
+        h.notify(
+            "textDocument/didChange",
+            json!({ "textDocument": { "uri": URI, "version": 2 }, "contentChanges": [{ "text": "meta { println << }" }] }),
+        )
+        .await;
+        // Unparsable source: definition has no program to search.
+        assert!(h.at("textDocument/definition", 0, 7).await.is_null());
+
+        h.notify(
+            "textDocument/didChange",
+            json!({ "textDocument": { "uri": URI, "version": 3 }, "contentChanges": [] }),
+        )
+        .await;
+        h.notify(
+            "textDocument/didSave",
+            json!({ "textDocument": { "uri": URI }, "text": "meta { 1 - 2 }" }),
+        )
+        .await;
+        h.notify(
+            "textDocument/didSave",
+            json!({ "textDocument": { "uri": URI } }),
+        )
+        .await;
+    }
+
+    #[test]
+    fn document_state_debug_hides_source() {
+        let state = DocumentState {
+            source: "secret".to_string(),
+            program: None,
+        };
+        let text = format!("{state:?}");
+        assert!(text.contains("source_len: 6"));
+        assert!(!text.contains("secret"));
     }
 }

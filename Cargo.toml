@@ -29,6 +29,8 @@ assert_cmd = "2"
 predicates = "3"
 tempfile = "3"
 hound = "3.5"
+tower = { version = "0.4", features = ["util"] }
+futures = "0.3"
 
 [profile.release]
 opt-level = 3
@@ -38,6 +40,7 @@ strip = true
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage_nightly)"] }
 unused = { level = "deny", priority = -1 }
 dead_code = "deny"
 unused_imports = "deny"

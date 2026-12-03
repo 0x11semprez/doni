@@ -1,0 +1,21 @@
+{
+  "grammars": [
+    {
+      "name": "doni",
+      "camelcase": "Doni",
+      "scope": "source.doni",
+      "path": ".",
+      "file-types": ["doni"],
+      "highlights": "queries/highlights.scm",
+      "locals": "queries/locals.scm"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "Tree-sitter grammar for the Doni language",
+    "links": {
+      "repository": "https://github.com/0x11semprez/doni"
+    }
+  }
+}
