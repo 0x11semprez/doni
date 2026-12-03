@@ -56,6 +56,21 @@ impl Environment {
         ))
     }
 
+    /// Dump all variables in the global (outermost) scope as sorted (name, display) pairs.
+    pub fn dump_global(&self) -> Vec<(String, String)> {
+        self.scopes
+            .first()
+            .map(|scope| {
+                let mut entries: Vec<(String, String)> = scope
+                    .iter()
+                    .map(|(k, v)| (k.clone(), format!("{v}")))
+                    .collect();
+                entries.sort_by(|a, b| a.0.cmp(&b.0));
+                entries
+            })
+            .unwrap_or_default()
+    }
+
     /// Number of active scopes (including global).
     #[cfg(test)]
     pub fn depth(&self) -> usize {
@@ -183,5 +198,33 @@ mod tests {
         assert!(matches!(env.get("root").unwrap(), Value::Int(0)));
         // Can see level_3
         assert!(matches!(env.get("level_3").unwrap(), Value::Int(3)));
+    }
+
+    #[test]
+    fn dump_global_empty() {
+        let env = Environment::new();
+        assert!(env.dump_global().is_empty());
+    }
+
+    #[test]
+    fn dump_global_sorted() {
+        let mut env = Environment::new();
+        env.define("zebra".to_string(), Value::Int(1));
+        env.define("alpha".to_string(), Value::Int(2));
+        let entries = env.dump_global();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].0, "alpha");
+        assert_eq!(entries[1].0, "zebra");
+    }
+
+    #[test]
+    fn dump_global_ignores_inner_scopes() {
+        let mut env = Environment::new();
+        env.define("global".to_string(), Value::Int(1));
+        env.push_scope();
+        env.define("local".to_string(), Value::Int(2));
+        let entries = env.dump_global();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, "global");
     }
 }
