@@ -26,6 +26,62 @@ pub enum ErrorKind {
     Io,
 }
 
+/// Structured error codes for Doni diagnostics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorCode {
+    /// Unexpected token during parsing
+    E001,
+    /// Unknown identifier reference
+    E002,
+    /// Type mismatch
+    E003,
+    /// Missing expected symbol (paren, brace, semicolon, etc.)
+    E004,
+    /// File not found
+    E005,
+    /// Audio device error
+    E006,
+    /// Plugin load error
+    E007,
+    /// Duplicate block (constructor, meta, realtime)
+    E008,
+    /// Missing required argument
+    E009,
+    /// Invalid parameter value
+    E010,
+}
+
+impl ErrorCode {
+    /// Numeric string form, e.g. "E001".
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::E001 => "E001",
+            Self::E002 => "E002",
+            Self::E003 => "E003",
+            Self::E004 => "E004",
+            Self::E005 => "E005",
+            Self::E006 => "E006",
+            Self::E007 => "E007",
+            Self::E008 => "E008",
+            Self::E009 => "E009",
+            Self::E010 => "E010",
+        }
+    }
+}
+
+impl fmt::Display for ErrorCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Secondary span providing additional context for the primary error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelatedSpan {
+    pub location: SourceLocation,
+    pub label: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct DoniError {
     pub kind: ErrorKind,
@@ -33,6 +89,8 @@ pub struct DoniError {
     pub location: Option<SourceLocation>,
     pub suggestions: Vec<Suggestion>,
     pub context: Vec<String>,
+    pub code: Option<ErrorCode>,
+    pub related: Vec<RelatedSpan>,
 }
 
 impl DoniError {
@@ -43,6 +101,8 @@ impl DoniError {
             location: None,
             suggestions: Vec::new(),
             context: Vec::new(),
+            code: None,
+            related: Vec::new(),
         }
     }
 
@@ -64,6 +124,21 @@ impl DoniError {
         self
     }
 
+    #[must_use]
+    pub fn with_code(mut self, code: ErrorCode) -> Self {
+        self.code = Some(code);
+        self
+    }
+
+    #[must_use]
+    pub fn with_related(mut self, location: SourceLocation, label: impl Into<String>) -> Self {
+        self.related.push(RelatedSpan {
+            location,
+            label: label.into(),
+        });
+        self
+    }
+
     const fn kind_label(&self) -> &'static str {
         match self.kind {
             ErrorKind::Syntax => "syntax error",
@@ -79,7 +154,18 @@ impl DoniError {
 
 impl fmt::Display for DoniError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {}", self.kind_label().red().bold(), self.message)?;
+        // Header: "[E001] syntax error: unexpected token" or "syntax error: msg"
+        if let Some(code) = self.code {
+            write!(
+                f,
+                "{} {}: {}",
+                format!("[{code}]").red().bold(),
+                self.kind_label().red().bold(),
+                self.message
+            )?;
+        } else {
+            write!(f, "{}: {}", self.kind_label().red().bold(), self.message)?;
+        }
 
         if let Some(ref loc) = self.location {
             let file = loc.file.as_deref().unwrap_or("<repl>");
@@ -112,6 +198,42 @@ impl fmt::Display for DoniError {
                     "^".red().bold()
                 )?;
             }
+        }
+
+        // Related spans (secondary locations)
+        for rel in &self.related {
+            let file = rel.location.file.as_deref().unwrap_or("<repl>");
+            write!(
+                f,
+                "\n  {} {}:{}:{}",
+                "-->".blue().bold(),
+                file,
+                rel.location.line,
+                rel.location.column
+            )?;
+
+            if let Some(ref source) = rel.location.source_line {
+                let line_num = rel.location.line.to_string();
+                let padding = " ".repeat(line_num.len());
+                write!(f, "\n{} {}", padding, "|".blue().bold())?;
+                write!(
+                    f,
+                    "\n{} {} {}",
+                    line_num.blue().bold(),
+                    "|".blue().bold(),
+                    source
+                )?;
+                write!(
+                    f,
+                    "\n{} {} {}{}",
+                    padding,
+                    "|".blue().bold(),
+                    " ".repeat(rel.location.column.saturating_sub(1)),
+                    "-".cyan().bold()
+                )?;
+            }
+
+            write!(f, "\n  {} {}", "note:".cyan().bold(), rel.label)?;
         }
 
         for ctx in &self.context {
@@ -244,5 +366,256 @@ mod tests {
         let output = format!("{err}");
         assert!(output.contains("play"));
         assert!(output.contains("in expression"));
+    }
+
+    // --- Error code tests ---
+
+    #[test]
+    fn error_code_display() {
+        assert_eq!(ErrorCode::E001.to_string(), "E001");
+        assert_eq!(ErrorCode::E010.to_string(), "E010");
+    }
+
+    #[test]
+    fn error_code_as_str() {
+        assert_eq!(ErrorCode::E001.as_str(), "E001");
+        assert_eq!(ErrorCode::E005.as_str(), "E005");
+        assert_eq!(ErrorCode::E010.as_str(), "E010");
+    }
+
+    #[test]
+    fn error_code_all_variants() {
+        let codes = [
+            (ErrorCode::E001, "E001"),
+            (ErrorCode::E002, "E002"),
+            (ErrorCode::E003, "E003"),
+            (ErrorCode::E004, "E004"),
+            (ErrorCode::E005, "E005"),
+            (ErrorCode::E006, "E006"),
+            (ErrorCode::E007, "E007"),
+            (ErrorCode::E008, "E008"),
+            (ErrorCode::E009, "E009"),
+            (ErrorCode::E010, "E010"),
+        ];
+        for (code, expected) in codes {
+            assert_eq!(code.as_str(), expected);
+            assert_eq!(code.to_string(), expected);
+        }
+    }
+
+    #[test]
+    fn error_with_code_display() {
+        let err =
+            DoniError::new(ErrorKind::Syntax, "unexpected token 'foo'").with_code(ErrorCode::E001);
+        let output = format!("{err}");
+        assert!(output.contains("[E001]"));
+        assert!(output.contains("syntax error"));
+        assert!(output.contains("unexpected token 'foo'"));
+    }
+
+    #[test]
+    fn error_without_code_no_bracket() {
+        let err = DoniError::new(ErrorKind::Syntax, "some error");
+        let output = format!("{err}");
+        assert!(!output.contains('['));
+    }
+
+    #[test]
+    fn error_code_builder() {
+        let err = DoniError::new(ErrorKind::Audio, "device error").with_code(ErrorCode::E006);
+        assert_eq!(err.code, Some(ErrorCode::E006));
+    }
+
+    #[test]
+    fn error_code_equality() {
+        assert_eq!(ErrorCode::E001, ErrorCode::E001);
+        assert_ne!(ErrorCode::E001, ErrorCode::E002);
+    }
+
+    #[test]
+    fn error_code_copy() {
+        let code = ErrorCode::E003;
+        let copy = code;
+        assert_eq!(code, copy);
+    }
+
+    // --- Related span tests ---
+
+    #[test]
+    fn related_span_basic() {
+        let err = DoniError::new(ErrorKind::Syntax, "duplicate block")
+            .with_code(ErrorCode::E008)
+            .with_location(SourceLocation {
+                line: 10,
+                column: 1,
+                file: Some("test.doni".to_string()),
+                source_line: Some("constructor {}".to_string()),
+            })
+            .with_related(
+                SourceLocation {
+                    line: 3,
+                    column: 1,
+                    file: Some("test.doni".to_string()),
+                    source_line: Some("constructor {}".to_string()),
+                },
+                "first declared here",
+            );
+
+        let output = format!("{err}");
+        assert!(output.contains("[E008]"));
+        assert!(output.contains("test.doni:10:1"));
+        assert!(output.contains("test.doni:3:1"));
+        assert!(output.contains("first declared here"));
+    }
+
+    #[test]
+    fn related_span_without_source() {
+        let err = DoniError::new(ErrorKind::Syntax, "conflict").with_related(
+            SourceLocation {
+                line: 5,
+                column: 3,
+                file: None,
+                source_line: None,
+            },
+            "previously seen here",
+        );
+        let output = format!("{err}");
+        assert!(output.contains("<repl>:5:3"));
+        assert!(output.contains("previously seen here"));
+    }
+
+    #[test]
+    fn related_span_with_source_shows_caret() {
+        let err = DoniError::new(ErrorKind::Syntax, "conflict").with_related(
+            SourceLocation {
+                line: 7,
+                column: 5,
+                file: Some("a.doni".to_string()),
+                source_line: Some("    constructor {}".to_string()),
+            },
+            "declared here",
+        );
+        let output = format!("{err}");
+        assert!(output.contains("a.doni:7:5"));
+        assert!(output.contains("constructor"));
+        assert!(output.contains("declared here"));
+    }
+
+    #[test]
+    fn multiple_related_spans() {
+        let err = DoniError::new(ErrorKind::Runtime, "conflict")
+            .with_related(
+                SourceLocation {
+                    line: 1,
+                    column: 1,
+                    file: None,
+                    source_line: None,
+                },
+                "first here",
+            )
+            .with_related(
+                SourceLocation {
+                    line: 2,
+                    column: 1,
+                    file: None,
+                    source_line: None,
+                },
+                "second here",
+            );
+        assert_eq!(err.related.len(), 2);
+        let output = format!("{err}");
+        assert!(output.contains("first here"));
+        assert!(output.contains("second here"));
+    }
+
+    #[test]
+    fn full_error_with_all_fields() {
+        let err = DoniError::new(ErrorKind::Syntax, "duplicate constructor block")
+            .with_code(ErrorCode::E008)
+            .with_location(SourceLocation {
+                line: 10,
+                column: 1,
+                file: Some("test.doni".to_string()),
+                source_line: Some("constructor {}".to_string()),
+            })
+            .with_related(
+                SourceLocation {
+                    line: 3,
+                    column: 1,
+                    file: Some("test.doni".to_string()),
+                    source_line: Some("constructor {}".to_string()),
+                },
+                "first declared here",
+            )
+            .with_context("only one constructor block allowed")
+            .with_suggestion(Suggestion {
+                message: "remove the duplicate block".to_string(),
+                replacement: None,
+            });
+
+        let output = format!("{err}");
+        assert!(output.contains("[E008]"));
+        assert!(output.contains("syntax error"));
+        assert!(output.contains("duplicate constructor block"));
+        assert!(output.contains("test.doni:10:1"));
+        assert!(output.contains("test.doni:3:1"));
+        assert!(output.contains("first declared here"));
+        assert!(output.contains("only one constructor block allowed"));
+        assert!(output.contains("remove the duplicate block"));
+    }
+
+    #[test]
+    fn builder_chain_with_code_and_related() {
+        let err = DoniError::new(ErrorKind::Plugin, "load failed")
+            .with_code(ErrorCode::E007)
+            .with_location(SourceLocation {
+                line: 1,
+                column: 1,
+                file: None,
+                source_line: None,
+            })
+            .with_related(
+                SourceLocation {
+                    line: 2,
+                    column: 2,
+                    file: None,
+                    source_line: None,
+                },
+                "plugin path here",
+            )
+            .with_context("in plugin loader")
+            .with_suggestion(Suggestion {
+                message: "check plugin path".to_string(),
+                replacement: None,
+            });
+
+        assert_eq!(err.code, Some(ErrorCode::E007));
+        assert_eq!(err.related.len(), 1);
+        assert_eq!(err.context.len(), 1);
+        assert_eq!(err.suggestions.len(), 1);
+        assert!(err.location.is_some());
+    }
+
+    #[test]
+    fn error_code_debug() {
+        let code = ErrorCode::E001;
+        let debug = format!("{code:?}");
+        assert_eq!(debug, "E001");
+    }
+
+    #[test]
+    fn related_span_struct_fields() {
+        let span = RelatedSpan {
+            location: SourceLocation {
+                line: 5,
+                column: 10,
+                file: Some("x.doni".to_string()),
+                source_line: Some("let x = 1".to_string()),
+            },
+            label: "defined here".to_string(),
+        };
+        assert_eq!(span.location.line, 5);
+        assert_eq!(span.location.column, 10);
+        assert_eq!(span.label, "defined here");
     }
 }
