@@ -1,0 +1,13 @@
+use std::audio
+use std::io
+
+constructor {
+    vector<double> bpm = 120;
+    vector<double> gain_level = 0.8;
+    println << "bpm: " << bpm << endl;
+    println << "gain: " << gain_level << endl;
+}
+
+meta {
+    println << "analysis complete" << endl;
+}
