@@ -986,9 +986,9 @@ mod tests {
         .parse()
         .unwrap();
         interp.run(&program).unwrap();
-        assert!(!interp.output().lines.is_empty());
+        assert_ne!(interp.output().lines.len(), 0);
         interp.clear_output();
-        assert!(interp.output().lines.is_empty());
+        assert_eq!(interp.output().lines.len(), 0);
     }
 
     #[test]
@@ -1000,7 +1000,7 @@ mod tests {
             .unwrap();
         interp.run(&program).unwrap();
         let env = interp.dump_env();
-        assert!(!env.is_empty());
+        assert_ne!(env.len(), 0);
         assert!(env.iter().any(|(name, _)| name == "x"));
     }
 
