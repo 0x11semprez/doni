@@ -1,0 +1,16 @@
+use std::audio
+use std::io
+
+constructor {
+    vector<double> x = 42;
+    vector<double> name = "doni";
+    println << "init: " << x << endl;
+}
+
+meta {
+    println << "meta block" << endl;
+}
+
+realtime {
+    println << "realtime block" << endl;
+}

@@ -1,0 +1,18 @@
+// Minimal runnable Doni program.
+
+use std::audio
+use std::io
+
+constructor {
+    vector<double> bpm = 128;
+    vector<double> bars = 4;
+    vector<double> beats_per_bar = 4;
+    vector<double> total_beats = 16;
+    println << "doni session" << endl;
+    println << "bpm: " << bpm << endl;
+    println << "bars: " << bars << endl;
+}
+
+meta {
+    println << "ready to mix" << endl;
+}

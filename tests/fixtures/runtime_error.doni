@@ -1,0 +1,3 @@
+constructor {
+    println << undefined_var << endl;
+}
