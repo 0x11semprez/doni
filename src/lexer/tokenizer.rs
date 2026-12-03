@@ -17,7 +17,8 @@ impl Lexer {
     pub fn new(source: &str) -> Self {
         Self {
             source: source.chars().collect(),
-            tokens: Vec::new(),
+            // Roughly one token per four characters in typical Doni code.
+            tokens: Vec::with_capacity(source.len() / 4 + 1),
             start: 0,
             current: 0,
             line: 1,
@@ -44,7 +45,7 @@ impl Lexer {
             },
         });
 
-        Ok(self.tokens.clone())
+        Ok(std::mem::take(&mut self.tokens))
     }
 
     fn scan_token(&mut self) -> Result<(), DoniError> {
