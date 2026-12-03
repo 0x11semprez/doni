@@ -136,6 +136,16 @@ impl<S: CommandSink> Interpreter<S> {
         &self.output
     }
 
+    /// Clear collected output (used by REPL between evaluations).
+    pub fn clear_output(&mut self) {
+        self.output.lines.clear();
+    }
+
+    /// Dump all variables in the global scope as (name, display) pairs.
+    pub fn dump_env(&self) -> Vec<(String, String)> {
+        self.env.dump_global()
+    }
+
     /// Consume the interpreter and return the command sink.
     pub fn into_sink(self) -> S {
         self.sink
@@ -962,6 +972,36 @@ mod tests {
     fn output_default() {
         let output = Output::default();
         assert_eq!(output.lines.len(), 0);
+    }
+
+    #[test]
+    fn clear_output_empties_lines() {
+        let (_, _, _) = run_source("meta { println << \"hello\" << endl; }").unwrap();
+        let mut interp = Interpreter::new(VecSink::default());
+        let program = Parser::new(
+            Lexer::new("meta { println << \"hi\" << endl; }")
+                .tokenize()
+                .unwrap(),
+        )
+        .parse()
+        .unwrap();
+        interp.run(&program).unwrap();
+        assert_ne!(interp.output().lines.len(), 0);
+        interp.clear_output();
+        assert_eq!(interp.output().lines.len(), 0);
+    }
+
+    #[test]
+    fn dump_env_returns_variables() {
+        let mut interp = Interpreter::new(VecSink::default());
+        let source = "constructor { vector<double> x = 42; }";
+        let program = Parser::new(Lexer::new(source).tokenize().unwrap())
+            .parse()
+            .unwrap();
+        interp.run(&program).unwrap();
+        let env = interp.dump_env();
+        assert_ne!(env.len(), 0);
+        assert!(env.iter().any(|(name, _)| name == "x"));
     }
 
     // --- next_sample_id ---
