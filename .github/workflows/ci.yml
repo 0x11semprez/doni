@@ -161,13 +161,13 @@ jobs:
           for f in examples/hello.doni tests/fixtures/*.doni; do
             case "$f" in *error*) continue ;; esac
             echo "::group::$f"
-            cargo run --quiet -- "$f"
+            cargo run --quiet --bin doni -- "$f"
             echo "::endgroup::"
           done
       - name: Demo parses (it needs audio files to run)
-        run: cargo run --quiet -- --dump-ast examples/demo.doni > /dev/null
+        run: cargo run --quiet --bin doni -- --dump-ast examples/demo.doni > /dev/null
       - name: Examples are formatted
-        run: cargo run --quiet -- fmt --check examples/demo.doni examples/hello.doni
+        run: cargo run --quiet --bin doni -- fmt --check examples/demo.doni examples/hello.doni
 
   tree-sitter:
     name: Tree-sitter grammar
