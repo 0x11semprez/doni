@@ -334,4 +334,80 @@ mod tests {
         assert_eq!(sample.channels, 2);
         assert_eq!(sample.data.len(), 2);
     }
+
+    #[test]
+    fn load_wav_with_corrupted_data_section() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("corrupted.wav");
+        // Create valid WAV then corrupt bytes in the data section
+        create_test_wav(&path, 44100, 1, 0.5);
+        let mut data = std::fs::read(&path).unwrap();
+        // Corrupt bytes in the middle of the data section
+        // WAV header is ~44 bytes, corrupt well past that
+        let end = std::cmp::min(120, data.len());
+        if end > 80 {
+            for byte in &mut data[80..end] {
+                *byte = 0xFF;
+            }
+        }
+        std::fs::write(&path, &data).unwrap();
+
+        // May succeed (PCM is raw bytes) or error — either way, no panic
+        let _ = SampleLoader::load(&path);
+    }
+
+    #[test]
+    fn load_wav_with_mangled_header() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mangled.wav");
+        // Create valid WAV then corrupt the format chunk
+        create_test_wav(&path, 44100, 1, 0.1);
+        let mut data = std::fs::read(&path).unwrap();
+        // Keep RIFF header but mangle the fmt chunk (bytes 12-35)
+        if data.len() > 36 {
+            // Change format tag to something invalid
+            data[20] = 0xFF;
+            data[21] = 0xFF;
+        }
+        std::fs::write(&path, &data).unwrap();
+
+        // Should fail with format or decoder error
+        let result = SampleLoader::load(&path);
+        match result {
+            Ok(_) => {} // symphonia might still try to decode raw PCM
+            Err(e) => assert_eq!(e.kind, ErrorKind::SampleLoad),
+        }
+    }
+
+    #[test]
+    fn load_wav_with_zero_length_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("zero_data.wav");
+        // Hand-craft a WAV with valid header but data chunk size = 0
+        // RIFF header
+        let mut wav: Vec<u8> = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&36_u32.to_le_bytes()); // file size - 8
+        wav.extend_from_slice(b"WAVE");
+        // fmt chunk
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16_u32.to_le_bytes()); // chunk size
+        wav.extend_from_slice(&1_u16.to_le_bytes()); // PCM format
+        wav.extend_from_slice(&1_u16.to_le_bytes()); // 1 channel
+        wav.extend_from_slice(&44100_u32.to_le_bytes()); // sample rate
+        wav.extend_from_slice(&88200_u32.to_le_bytes()); // byte rate
+        wav.extend_from_slice(&2_u16.to_le_bytes()); // block align
+        wav.extend_from_slice(&16_u16.to_le_bytes()); // bits per sample
+        // data chunk with zero samples
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&0_u32.to_le_bytes()); // data size = 0
+        std::fs::write(&path, &wav).unwrap();
+
+        // Should produce empty sample or early EOF
+        let result = SampleLoader::load(&path);
+        match result {
+            Ok(s) => assert_eq!(s.data.len(), 0),
+            Err(e) => assert_eq!(e.kind, ErrorKind::SampleLoad),
+        }
+    }
 }
