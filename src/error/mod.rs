@@ -1,3 +1,3 @@
 mod report;
 
-pub use report::{DoniError, ErrorKind, SourceLocation, Suggestion};
+pub use report::{DoniError, ErrorCode, ErrorKind, RelatedSpan, SourceLocation, Suggestion};

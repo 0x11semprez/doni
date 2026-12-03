@@ -15,6 +15,7 @@ pub struct Sample {
     pub duration_secs: f64,
 }
 
+#[derive(Debug)]
 pub struct SampleLoader;
 
 impl SampleLoader {
@@ -128,6 +129,14 @@ impl SampleLoader {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::print_stdout,
+    clippy::semicolon_inside_block
+)]
 mod tests {
     use super::*;
     fn create_test_wav(path: &Path, sample_rate: u32, channels: u16, duration_secs: f32) {
