@@ -435,4 +435,79 @@ mod tests {
             None => unsafe { std::env::remove_var("DONI_PLUGIN_PATH") },
         }
     }
+
+    #[test]
+    fn collect_plugins_from_multiple_dirs() {
+        // Tests the core logic of scanning multiple dirs (what discover does
+        // with DONI_PLUGIN_PATH entries) without touching env vars.
+        let dir1 = tempfile::tempdir().unwrap();
+        let dir2 = tempfile::tempdir().unwrap();
+        std::fs::write(dir1.path().join("effect1.so"), b"fake").unwrap();
+        std::fs::write(dir2.path().join("effect2.dylib"), b"fake").unwrap();
+
+        let mut paths = Vec::new();
+        collect_plugins(dir1.path(), &mut paths);
+        collect_plugins(dir2.path(), &mut paths);
+        assert_eq!(paths.len(), 2);
+        assert!(
+            paths
+                .iter()
+                .any(|p| p.file_name().is_some_and(|n| n == "effect1.so"))
+        );
+        assert!(
+            paths
+                .iter()
+                .any(|p| p.file_name().is_some_and(|n| n == "effect2.dylib"))
+        );
+    }
+
+    #[test]
+    fn collect_plugins_mixed_valid_invalid_dirs() {
+        // Nonexistent dir followed by valid dir — only valid yields results
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("good.so"), b"fake").unwrap();
+
+        let mut paths = Vec::new();
+        collect_plugins(Path::new("/nonexistent_plugin_dir"), &mut paths);
+        collect_plugins(dir.path(), &mut paths);
+        assert_eq!(paths.len(), 1);
+        assert!(paths[0].file_name().is_some_and(|n| n == "good.so"));
+    }
+
+    #[test]
+    fn dirs_path_returns_some_when_home_set() {
+        // dirs_path reads HOME — if it's set (which it is in normal test
+        // environments), it returns Some.
+        if std::env::var_os("HOME").is_some() {
+            assert!(dirs_path().is_some());
+        }
+    }
+
+    #[test]
+    fn collect_plugins_ignores_non_plugin_extensions() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("readme.md"), b"docs").unwrap();
+        std::fs::write(dir.path().join("config.toml"), b"cfg").unwrap();
+        std::fs::write(dir.path().join("lib.a"), b"static").unwrap();
+        std::fs::write(dir.path().join("good.so"), b"fake").unwrap();
+
+        let mut paths = Vec::new();
+        collect_plugins(dir.path(), &mut paths);
+        assert_eq!(paths.len(), 1);
+    }
+
+    #[test]
+    fn plugin_loader_debug_format() {
+        let loader = PluginLoader;
+        let debug = format!("{loader:?}");
+        assert!(debug.contains("PluginLoader"));
+    }
+
+    #[test]
+    fn load_error_message_contains_path() {
+        let result = PluginLoader::load(Path::new("/no/such/plugin.so"));
+        let err = result.unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Plugin);
+        assert!(err.message.contains("/no/such/plugin.so"));
+    }
 }
