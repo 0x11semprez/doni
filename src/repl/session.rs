@@ -538,6 +538,6 @@ mod tests {
     #[test]
     fn stdio_repl_can_be_created() {
         let repl = Repl::new();
-        assert!(repl.history.is_empty());
+        assert_eq!(repl.history, Vec::<String>::new());
     }
 }

@@ -531,6 +531,6 @@ mod tests {
 
     #[test]
     fn discover_in_without_any_dirs_is_empty() {
-        assert!(discover_in(None, None).is_empty());
+        assert_eq!(discover_in(None, None), Vec::<PathBuf>::new());
     }
 }
