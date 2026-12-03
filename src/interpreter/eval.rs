@@ -9,6 +9,7 @@ use crate::parser::ast::{
     TypeName, UseDecl, VarDecl,
 };
 use crate::sample::{Sample, SampleLoader};
+use crate::stdlib;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -239,6 +240,15 @@ impl<S: CommandSink> Interpreter<S> {
         match call.name.as_str() {
             "load" => self.eval_load(call),
             "play" => self.eval_play_fn(call),
+            name if stdlib::is_stdlib(name) => {
+                let args = call
+                    .args
+                    .iter()
+                    .map(|a| self.eval_expr(a))
+                    .collect::<Result<Vec<_>, _>>()?;
+                stdlib::call_stdlib(name, &args, None)
+                    .map_err(|e| runtime_error(&call.span, e.message))
+            }
             other => Err(runtime_error(
                 &call.span,
                 format!("unknown function '{other}'"),
