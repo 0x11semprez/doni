@@ -1480,4 +1480,32 @@ realtime () -> music {
         assert!(loc.line > 0);
         assert!(loc.column > 0);
     }
+
+    #[test]
+    fn for_loop_comment_before_closing_brace() {
+        // Comment is last thing before }, skip_comments then check RightBrace -> break
+        let program =
+            parse_source("meta { for (item : items) {\nprint << item;\n// trailing\n} }").unwrap();
+        let stmts = &program.meta.unwrap().statements;
+        match &stmts[0] {
+            Statement::ForLoop(f) => assert_eq!(f.body.len(), 1),
+            _ => panic!("expected ForLoop"),
+        }
+    }
+
+    #[test]
+    fn block_comment_before_closing_brace() {
+        // Comment is last thing in block before }
+        let program = parse_source("constructor {\nsound x = load(\"f\");\n// end\n}").unwrap();
+        assert!(program.constructor.is_some());
+    }
+
+    #[test]
+    fn only_comments_in_program() {
+        // Program with only comments — exercises skip_comments at top level
+        let program = parse_source("// just a comment\n// another one").unwrap();
+        assert!(program.constructor.is_none());
+        assert!(program.meta.is_none());
+        assert!(program.realtime.is_none());
+    }
 }
