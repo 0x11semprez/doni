@@ -1,107 +1,106 @@
-; Doni syntax highlighting queries for tree-sitter / nvim-treesitter.
-
 ; Keywords
-(block_keyword) @keyword
+[
+  "use"
+  "constructor"
+  "meta"
+  "realtime"
+  "return"
+  "for"
+  "const"
+  "auto"
+] @keyword
 
-"use" @keyword.import
-"for" @keyword.repeat
-"if" @keyword.conditional
-"else" @keyword.conditional
-"return" @keyword.return
-"const" @keyword
-"auto" @keyword
-"mut" @keyword
+; Type keywords
+[
+  "sound"
+  "skit"
+] @type.builtin
 
-; Block types as keywords
-"constructor" @keyword
-"meta" @keyword
-"realtime" @keyword
+; Built-in functions / IO
+[
+  "cout"
+  "init"
+  "music"
+  "endl"
+  "play"
+  "load"
+  "set"
+  "mut"
+  "actual"
+  "static"
+] @function.builtin
 
-; Type keywords in declarations
-(type_annotation "sound" @type.builtin)
-(type_annotation "skit" @type.builtin)
+; Metadata
+(metadata_line "->" @punctuation.special)
+(metadata_text) @string.special
+
+; Use declarations
+(use_declaration "use" @keyword.import)
+(use_path (identifier) @module)
+
+; Blocks
+(constructor_block "constructor" @keyword)
+(meta_block "meta" @keyword)
+(realtime_block "realtime" @keyword)
+
+; Variable declarations
+(variable_declaration
+  (type_name) @type
+  name: (identifier) @variable)
 
 ; Generic types
 (generic_type
-  name: (type_identifier) @type
-  param: (type_identifier) @type)
+  name: (identifier) @type
+  type_param: (identifier) @type)
 
-; Metadata
-"->" @punctuation.special
-(metadata_text) @string.special
-
-; Print keywords
-"cout" @function.builtin
-"println" @function.builtin
-"endl" @constant.builtin
-
-; Namespace path
-(module_path (identifier) @module)
-
-; Namespaced call
-(namespaced_call
-  function: (identifier) @function.call)
+; For loops
+(for_loop "for" @keyword.repeat)
+(for_binding
+  name: (identifier) @variable)
 
 ; Function calls
 (function_call
   function: (identifier) @function.call)
 
+; Namespaced calls
+(namespaced_call
+  namespace: (identifier) @module
+  function: (identifier) @function.call)
+
 ; Method calls
 (method_call
-  method: (identifier) @function.method)
+  method: (identifier) @function.method.call)
 
 ; Member access
-(member_expression
-  property: (identifier) @property)
+(member_access
+  member: (identifier) @property)
 
-; Variable declarations
-(variable_declaration
-  name: (identifier) @variable)
+; Error propagation
+(error_propagation "??" @operator)
 
-; For loop binding
-(for_binding
-  name: (identifier) @variable)
+; Print statement
+(print_statement "<<" @operator)
+(print_statement "endl" @constant.builtin)
 
 ; Literals
 (string_literal) @string
 (integer_literal) @number
 (float_literal) @number.float
 
-; Operators
+; Operators and punctuation
 "=" @operator
-"+" @operator
-"-" @operator
-"*" @operator
-"/" @operator
-"%" @operator
-"==" @operator
-"!=" @operator
-"<" @operator
-">" @operator
-"<=" @operator
-">=" @operator
-"&&" @operator
-"||" @operator
-"!" @operator
-"??" @operator
-"<<" @operator
 "::" @punctuation.delimiter
-
-; Delimiters
+":" @punctuation.delimiter
+"." @punctuation.delimiter
+"," @punctuation.delimiter
+";" @punctuation.delimiter
+"&" @operator
+"<" @punctuation.bracket
+">" @punctuation.bracket
 "(" @punctuation.bracket
 ")" @punctuation.bracket
 "{" @punctuation.bracket
 "}" @punctuation.bracket
 
-; Punctuation
-";" @punctuation.delimiter
-"," @punctuation.delimiter
-"." @punctuation.delimiter
-":" @punctuation.delimiter
-"&" @operator
-
 ; Comments
 (comment) @comment
-
-; Fallback identifier
-(identifier) @variable
