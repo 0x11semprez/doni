@@ -42,6 +42,14 @@ pub fn analyze(sample: &Sample) -> SampleInfo {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::print_stdout,
+    clippy::semicolon_inside_block
+)]
 mod tests {
     use super::*;
 
@@ -107,6 +115,19 @@ mod tests {
         let info = analyze(&sample);
         assert_eq!(info.total_frames, 100);
         assert_eq!(info.channels, 2);
+    }
+
+    #[test]
+    fn analyze_zero_channels() {
+        let sample = make_sample(vec![], 44100, 0);
+        let info = analyze(&sample);
+        assert_eq!(info.total_frames, 0);
+    }
+
+    #[test]
+    fn make_sample_zero_rate() {
+        let sample = make_sample(vec![0.0; 10], 0, 1);
+        assert!((sample.duration_secs - 0.0).abs() < f64::EPSILON);
     }
 
     #[test]
