@@ -61,14 +61,14 @@ fn resolve_use(path: &[String]) -> Result<StdModule, DoniError> {
             format!("invalid use path: {}", path.join("::")),
         ));
     }
-    let first = path.first().map(String::as_str).unwrap_or_default();
+    let first = path.first().map_or("", String::as_str);
     if first != "std" {
         return Err(DoniError::new(
             ErrorKind::Runtime,
             format!("unknown module root '{first}', expected 'std'"),
         ));
     }
-    let second = path.get(1).map(String::as_str).unwrap_or_default();
+    let second = path.get(1).map_or("", String::as_str);
     match second {
         "thread" => Ok(StdModule::Thread),
         "effect" => Ok(StdModule::Effect),
