@@ -618,4 +618,99 @@ mod tests {
         assert_eq!(span.location.column, 10);
         assert_eq!(span.label, "defined here");
     }
+
+    #[test]
+    fn display_suggestion_without_replacement() {
+        let err = DoniError::new(ErrorKind::Audio, "device error").with_suggestion(Suggestion {
+            message: "check audio device".to_string(),
+            replacement: None,
+        });
+        let output = format!("{err}");
+        assert!(output.contains("check audio device"));
+        assert!(output.contains("help:"));
+    }
+
+    #[test]
+    fn display_location_without_source_line() {
+        let err = DoniError::new(ErrorKind::Runtime, "fail").with_location(SourceLocation {
+            line: 10,
+            column: 5,
+            file: Some("test.doni".to_string()),
+            source_line: None,
+        });
+        let output = format!("{err}");
+        assert!(output.contains("test.doni:10:5"));
+        assert!(!output.contains('^'));
+    }
+
+    #[test]
+    fn display_repl_location_without_source_line() {
+        let err = DoniError::new(ErrorKind::Syntax, "unexpected").with_location(SourceLocation {
+            line: 1,
+            column: 1,
+            file: None,
+            source_line: None,
+        });
+        let output = format!("{err}");
+        assert!(output.contains("<repl>:1:1"));
+        assert!(!output.contains('^'));
+    }
+
+    #[test]
+    fn display_full_error_all_fields() {
+        let err = DoniError::new(ErrorKind::Syntax, "unexpected '}'")
+            .with_location(SourceLocation {
+                line: 5,
+                column: 3,
+                file: Some("main.doni".to_string()),
+                source_line: Some("  } extra".to_string()),
+            })
+            .with_context("while parsing block")
+            .with_context("in function 'main'")
+            .with_suggestion(Suggestion {
+                message: "remove extra brace".to_string(),
+                replacement: Some(String::new()),
+            })
+            .with_suggestion(Suggestion {
+                message: "check matching braces".to_string(),
+                replacement: None,
+            });
+        let output = format!("{err}");
+        assert!(output.contains("main.doni:5:3"));
+        assert!(output.contains("} extra"));
+        assert!(output.contains('^'));
+        assert!(output.contains("while parsing block"));
+        assert!(output.contains("in function"));
+        assert!(output.contains("remove extra brace"));
+        assert!(output.contains("check matching braces"));
+    }
+
+    #[test]
+    fn error_is_std_error() {
+        let err = DoniError::new(ErrorKind::Io, "file not found");
+        let std_err: &dyn std::error::Error = &err;
+        assert!(std_err.to_string().contains("file not found"));
+    }
+
+    #[test]
+    fn error_clone() {
+        let err = DoniError::new(ErrorKind::Plugin, "load failed")
+            .with_location(SourceLocation {
+                line: 1,
+                column: 1,
+                file: None,
+                source_line: None,
+            })
+            .with_suggestion(Suggestion {
+                message: "hint".to_string(),
+                replacement: None,
+            })
+            .with_context("ctx");
+        let cloned = err.clone();
+        assert_eq!(cloned.kind, err.kind);
+        assert_eq!(cloned.message, err.message);
+        assert_eq!(cloned.location, err.location);
+        assert_eq!(cloned.suggestions, err.suggestions);
+        assert_eq!(cloned.context, err.context);
+    }
 }

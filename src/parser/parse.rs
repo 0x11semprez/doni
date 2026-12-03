@@ -1287,4 +1287,197 @@ realtime {
             _ => panic!("expected PrintLn"),
         }
     }
+
+    #[test]
+    fn meta_with_parens_and_return_type() {
+        let program = parse_source("meta () -> meta {}").unwrap();
+        assert!(program.meta.is_some());
+        assert_eq!(program.meta.unwrap().kind, BlockKind::Meta);
+    }
+
+    #[test]
+    fn realtime_with_parens_and_return_type() {
+        let program = parse_source("realtime () -> music {}").unwrap();
+        assert!(program.realtime.is_some());
+        assert_eq!(program.realtime.unwrap().kind, BlockKind::Realtime);
+    }
+
+    #[test]
+    fn keyword_as_member_access_sound() {
+        // 'sound' keyword used as member name after dot
+        let program = parse_source("realtime { drums.sound; }").unwrap();
+        let stmts = &program.realtime.unwrap().statements;
+        match &stmts[0] {
+            Statement::ExprStmt(Expr::MemberAccess(a)) => assert_eq!(a.member, "sound"),
+            _ => panic!("expected MemberAccess"),
+        }
+    }
+
+    #[test]
+    fn keyword_as_member_access_skit() {
+        let program = parse_source("realtime { drums.skit; }").unwrap();
+        let stmts = &program.realtime.unwrap().statements;
+        match &stmts[0] {
+            Statement::ExprStmt(Expr::MemberAccess(a)) => assert_eq!(a.member, "skit"),
+            _ => panic!("expected MemberAccess"),
+        }
+    }
+
+    #[test]
+    fn keyword_as_method_play() {
+        let program = parse_source("realtime { drums.play(); }").unwrap();
+        let stmts = &program.realtime.unwrap().statements;
+        match &stmts[0] {
+            Statement::ExprStmt(Expr::MethodCall(c)) => assert_eq!(c.method, "play"),
+            _ => panic!("expected MethodCall"),
+        }
+    }
+
+    #[test]
+    fn keyword_as_method_load() {
+        let program = parse_source("realtime { drums.load(); }").unwrap();
+        let stmts = &program.realtime.unwrap().statements;
+        match &stmts[0] {
+            Statement::ExprStmt(Expr::MethodCall(c)) => assert_eq!(c.method, "load"),
+            _ => panic!("expected MethodCall"),
+        }
+    }
+
+    #[test]
+    fn keyword_as_member_init() {
+        let program = parse_source("realtime { drums.init; }").unwrap();
+        let stmts = &program.realtime.unwrap().statements;
+        match &stmts[0] {
+            Statement::ExprStmt(Expr::MemberAccess(a)) => assert_eq!(a.member, "init"),
+            _ => panic!("expected MemberAccess"),
+        }
+    }
+
+    #[test]
+    fn keyword_as_member_music() {
+        let program = parse_source("realtime { drums.music; }").unwrap();
+        let stmts = &program.realtime.unwrap().statements;
+        match &stmts[0] {
+            Statement::ExprStmt(Expr::MemberAccess(a)) => assert_eq!(a.member, "music"),
+            _ => panic!("expected MemberAccess"),
+        }
+    }
+
+    #[test]
+    fn keyword_as_member_meta() {
+        let program = parse_source("realtime { drums.meta; }").unwrap();
+        let stmts = &program.realtime.unwrap().statements;
+        match &stmts[0] {
+            Statement::ExprStmt(Expr::MemberAccess(a)) => assert_eq!(a.member, "meta"),
+            _ => panic!("expected MemberAccess"),
+        }
+    }
+
+    #[test]
+    fn keyword_as_member_endl() {
+        let program = parse_source("realtime { drums.endl; }").unwrap();
+        let stmts = &program.realtime.unwrap().statements;
+        match &stmts[0] {
+            Statement::ExprStmt(Expr::MemberAccess(a)) => assert_eq!(a.member, "endl"),
+            _ => panic!("expected MemberAccess"),
+        }
+    }
+
+    #[test]
+    fn use_std_path() {
+        // 'std' keyword used as first segment of use path
+        let program = parse_source("use std::audio").unwrap();
+        assert_eq!(program.uses[0].path, vec!["std", "audio"]);
+    }
+
+    #[test]
+    fn use_keyword_in_path() {
+        // Keywords after :: in use path go through expect_identifier_or_keyword
+        let program = parse_source("use std::sound").unwrap();
+        assert_eq!(program.uses[0].path, vec!["std", "sound"]);
+    }
+
+    #[test]
+    fn use_keyword_meta_in_path() {
+        let program = parse_source("use std::meta").unwrap();
+        assert_eq!(program.uses[0].path, vec!["std", "meta"]);
+    }
+
+    #[test]
+    fn for_loop_eof_in_body() {
+        // Unterminated for loop body — hits EOF before RightBrace
+        let result = parse_source("meta { for (item : items) { print << item;");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn block_eof_before_close() {
+        // Block hits EOF without closing brace
+        let result = parse_source("constructor { sound x = load(\"f\")");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn multiple_uses_and_blocks() {
+        let source = r#"
+use std::audio
+use std::effects
+use std::io
+
+constructor () -> init {
+    sound drums = load("drums.wav");
+    skit melody = load("melody.wav");
+}
+
+meta () -> meta {
+    println << drums.name << endl;
+}
+
+realtime () -> music {
+    play(drums);
+}
+"#;
+        let program = parse_source(source).unwrap();
+        assert_eq!(program.uses.len(), 3);
+        assert!(program.constructor.is_some());
+        assert!(program.meta.is_some());
+        assert!(program.realtime.is_some());
+    }
+
+    #[test]
+    fn generic_var_decl_without_semicolon() {
+        let program =
+            parse_source("meta { vector<double> samples = drums.arraySamples() }").unwrap();
+        let stmts = &program.meta.unwrap().statements;
+        assert!(matches!(stmts[0], Statement::VarDecl(..)));
+    }
+
+    #[test]
+    fn empty_args_function_call() {
+        let program = parse_source("realtime { drums.stop(); }").unwrap();
+        let stmts = &program.realtime.unwrap().statements;
+        match &stmts[0] {
+            Statement::ExprStmt(Expr::MethodCall(c)) => assert_eq!(c.args.len(), 0),
+            _ => panic!("expected MethodCall"),
+        }
+    }
+
+    #[test]
+    fn multiple_statements_in_block() {
+        let program =
+            parse_source("realtime {\n  drums.gain(1.0);\n  drums.play();\n  melody.play();\n}")
+                .unwrap();
+        let stmts = &program.realtime.unwrap().statements;
+        assert_eq!(stmts.len(), 3);
+    }
+
+    #[test]
+    fn error_location_reported() {
+        let result = parse_source("constructor { ; }");
+        let err = result.unwrap_err();
+        assert!(err.location.is_some());
+        let loc = err.location.unwrap();
+        assert!(loc.line > 0);
+        assert!(loc.column > 0);
+    }
 }
