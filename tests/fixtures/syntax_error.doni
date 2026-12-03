@@ -1,0 +1,4 @@
+constructor {
+    println << "this line is fine" << endl;
+    ??? broken syntax here;
+}
