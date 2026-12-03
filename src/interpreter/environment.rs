@@ -58,17 +58,14 @@ impl Environment {
 
     /// Dump all variables in the global (outermost) scope as sorted (name, display) pairs.
     pub fn dump_global(&self) -> Vec<(String, String)> {
-        self.scopes
-            .first()
-            .map(|scope| {
-                let mut entries: Vec<(String, String)> = scope
-                    .iter()
-                    .map(|(k, v)| (k.clone(), format!("{v}")))
-                    .collect();
-                entries.sort_by(|a, b| a.0.cmp(&b.0));
-                entries
-            })
-            .unwrap_or_default()
+        self.scopes.first().map_or_else(Vec::new, |scope| {
+            let mut entries: Vec<(String, String)> = scope
+                .iter()
+                .map(|(k, v)| (k.clone(), format!("{v}")))
+                .collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            entries
+        })
     }
 
     /// Number of active scopes (including global).
@@ -203,7 +200,7 @@ mod tests {
     #[test]
     fn dump_global_empty() {
         let env = Environment::new();
-        assert!(env.dump_global().is_empty());
+        assert_eq!(env.dump_global().len(), 0);
     }
 
     #[test]
