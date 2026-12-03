@@ -396,11 +396,11 @@ impl EqEffect {
             return;
         }
 
-        self.b0 = (1.0 + alpha * a) / a0;
+        self.b0 = alpha.mul_add(a, 1.0) / a0;
         self.b1 = (-2.0 * cos_w0) / a0;
-        self.b2 = (1.0 - alpha * a) / a0;
+        self.b2 = alpha.mul_add(-a, 1.0) / a0;
         self.a1 = (-2.0 * cos_w0) / a0;
-        self.a2 = (1.0 - alpha / a) / a0;
+        self.a2 = (alpha / a).mul_add(-1.0, 1.0) / a0;
     }
 }
 
