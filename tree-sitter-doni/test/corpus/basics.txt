@@ -45,7 +45,7 @@ constructor {
       (variable_declaration
         (type_name)
         name: (identifier)
-        (function_call
+        value: (function_call
           function: (identifier)
           (argument_list
             (string_literal)))))))
@@ -87,7 +87,7 @@ constructor {
       (for_loop
         (for_binding
           name: (identifier))
-        (identifier)
+        iterable: (identifier)
         (block_body
           (expression_statement
             (method_call
@@ -109,7 +109,8 @@ meta {
   (meta_block
     (block_body
       (print_statement
-        (string_literal)))))
+        (string_literal)
+        (endl)))))
 
 ================================================================================
 Error propagation
@@ -127,7 +128,7 @@ constructor {
       (variable_declaration
         (type_name)
         name: (identifier)
-        (error_propagation
+        value: (error_propagation
           (function_call
             function: (identifier)
             (argument_list
@@ -147,3 +148,82 @@ constructor {
   (comment)
   (constructor_block
     (block_body)))
+
+==================
+Optional semicolons and println
+==================
+
+use std::audio
+use std::io
+
+meta {
+    println << "bpm: " << bpm << endl
+    print << x
+}
+
+---
+
+(source_file
+  (use_declaration
+    (use_path
+      (identifier)
+      (identifier)))
+  (use_declaration
+    (use_path
+      (identifier)
+      (identifier)))
+  (meta_block
+    (block_body
+      (print_statement
+        (string_literal)
+        (identifier)
+        (endl))
+      (print_statement
+        (identifier)))))
+
+==================
+Block signature and load shorthand
+==================
+
+constructor() -> init {
+    sound drums = load::"drums.wav"
+    return
+}
+
+---
+
+(source_file
+  (constructor_block
+    (block_signature)
+    (block_body
+      (variable_declaration
+        (type_name)
+        name: (identifier)
+        value: (namespaced_call
+          namespace: (identifier)
+          (string_literal)))
+      (return_statement))))
+
+==================
+Method names that are builtins and tuple access
+==================
+
+realtime {
+    drums.play()
+    pair.0
+}
+
+---
+
+(source_file
+  (realtime_block
+    (block_body
+      (expression_statement
+        (method_call
+          object: (identifier)
+          method: (identifier)
+          (argument_list)))
+      (expression_statement
+        (member_access
+          object: (identifier)
+          member: (integer_literal))))))

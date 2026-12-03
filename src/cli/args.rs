@@ -15,6 +15,8 @@ pub enum Action {
     DumpTokens(PathBuf),
     /// Parse a file and dump the AST.
     DumpAst(PathBuf),
+    /// Format source files in place, or check them with `--check`.
+    Format { paths: Vec<PathBuf>, check: bool },
     /// Start the interactive REPL.
     Repl,
 }
@@ -62,6 +64,23 @@ impl Cli {
                     .ok_or_else(|| "--dump-ast requires a file path".to_string())?;
                 Action::DumpAst(PathBuf::from(path))
             }
+            "fmt" => {
+                let mut check = false;
+                let mut paths = Vec::new();
+                for arg in args.by_ref() {
+                    if arg == "--check" {
+                        check = true;
+                    } else if arg.starts_with('-') {
+                        return Err(format!("unknown fmt option: {arg}"));
+                    } else {
+                        paths.push(PathBuf::from(arg));
+                    }
+                }
+                if paths.is_empty() {
+                    return Err("fmt requires at least one file path".to_string());
+                }
+                Action::Format { paths, check }
+            }
             other => {
                 if other.starts_with('-') {
                     return Err(format!("unknown option: {other}"));
@@ -84,6 +103,7 @@ Usage:
   doni -e \"<code>\"         Evaluate an inline expression
   doni --dump-tokens <f>   Lex a file and print tokens
   doni --dump-ast <f>      Parse a file and print the AST
+  doni fmt [--check] <f>…  Format files in place (--check: only report)
 
 Options:
   -h, --help               Print this help message
@@ -103,6 +123,36 @@ mod tests {
 
     fn parse(args: &[&str]) -> Result<Cli, String> {
         Cli::parse_from(args.iter().map(ToString::to_string))
+    }
+
+    #[test]
+    fn fmt_collects_paths() {
+        let cli = parse(&["fmt", "a.doni", "b.doni"]).unwrap();
+        assert_eq!(
+            cli.action,
+            Action::Format {
+                paths: vec![PathBuf::from("a.doni"), PathBuf::from("b.doni")],
+                check: false
+            }
+        );
+    }
+
+    #[test]
+    fn fmt_check_flag() {
+        let cli = parse(&["fmt", "--check", "a.doni"]).unwrap();
+        assert_eq!(
+            cli.action,
+            Action::Format {
+                paths: vec![PathBuf::from("a.doni")],
+                check: true
+            }
+        );
+    }
+
+    #[test]
+    fn fmt_without_paths_is_error() {
+        assert!(parse(&["fmt"]).is_err());
+        assert!(parse(&["fmt", "--bogus", "a.doni"]).is_err());
     }
 
     #[test]

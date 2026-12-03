@@ -12,7 +12,7 @@ Add to your plugin config (`~/.config/nvim/lua/plugins/doni.lua`):
 
 ```lua
 return {
-  dir = "/path/to/doni/plugin/doni.nvim",
+  dir = "/path/to/doni/editors/neovim",
   ft = "doni",
   config = function()
     require("doni").setup()
@@ -24,10 +24,11 @@ Replace `/path/to/doni` with the actual path to your Doni repo clone.
 
 ### What it sets up
 
-- **Filetype detection**: `.doni` files are recognized automatically
-- **Syntax highlighting**: tree-sitter-based, covers keywords, strings, numbers, comments, blocks
-- **LSP**: diagnostics, completions, hover docs, go-to-definition
-- **Live eval**: evaluate Doni code from within the editor
+- Filetype detection for `.doni` files
+- Tree-sitter highlighting. The plugin compiles the parser into `editors/neovim/parser/doni.so` the first time it loads, using the `tree-sitter` CLI if it is installed and `cc` otherwise
+- LSP: diagnostics, completions, hover docs, go-to-definition, formatting
+- Format on save through `doni-lsp`. LazyVim already formats on save, so the plugin skips its own hook when `vim.g.autoformat` is set. Turn it off with `require("doni").setup({ lsp = { format_on_save = false } })`
+- Live eval from within the editor
 
 ### Key mappings
 
@@ -35,9 +36,18 @@ The plugin sets these defaults for `.doni` files:
 
 | Key | Action |
 |-----|--------|
-| `<leader>de` | Evaluate current buffer |
-| `<leader>ds` | Evaluate visual selection |
-| `<leader>di` | Show info for symbol under cursor |
+| `<leader>dr` | Run current file |
+| `<leader>de` | Evaluate visual selection |
+| `<leader>df` | Format current file |
+
+### Commands
+
+| Command | Action |
+|---------|--------|
+| `:DoniEval` | Run current file |
+| `:DoniEvalSelection` | Evaluate selected lines |
+| `:DoniFormat` | Format current file |
+| `:DoniInstallParser` | Rebuild the tree-sitter parser (run after changing the grammar) |
 
 ### Troubleshooting
 
@@ -48,13 +58,7 @@ cargo install --path /path/to/doni --bin doni-lsp
 which doni-lsp
 ```
 
-**No syntax highlighting**: tree-sitter parser needs to be compiled:
-
-```bash
-cd /path/to/doni/tree-sitter-doni
-npm install
-npx tree-sitter generate
-```
+**No syntax highlighting**: rebuild the parser with `:DoniInstallParser`. It needs either the `tree-sitter` CLI or a C compiler (`cc`) on your PATH.
 
 ## LSP server (any editor)
 
@@ -74,6 +78,7 @@ cargo install --path . --bin doni-lsp
 | Completions | Keywords, built-in functions, variables in scope |
 | Hover | Type info and documentation for symbols |
 | Go-to-definition | Jump to where a variable was declared |
+| Formatting | Whole-document formatting (`textDocument/formatting`) |
 
 ### VS Code
 
@@ -129,16 +134,23 @@ Add to your Zed settings:
 }
 ```
 
+## Formatter
+
+```bash
+doni fmt examples/demo.doni          # format in place
+doni fmt --check examples/*.doni     # exit 1 if a file needs formatting
+```
+
+The formatter only touches whitespace: 4-space indentation by brace and paren depth, one space between tokens (none around `.`, `::`, `(`, generics), and at most one blank line in a row. Comments and your line breaks stay. If the output would lex differently from the input, it refuses and leaves the file alone.
+
 ## Tree-sitter grammar
 
-The tree-sitter grammar provides fast, incremental syntax highlighting.
-
-### Build from source
+The tree-sitter grammar provides fast, incremental syntax highlighting. The generated parser (`src/parser.c`) is committed, so you only need to regenerate after editing `grammar.js`:
 
 ```bash
 cd tree-sitter-doni
-npm install
-npx tree-sitter generate
+tree-sitter generate
+tree-sitter test
 ```
 
 ### Queries
@@ -151,8 +163,11 @@ The grammar ships with highlight queries in `tree-sitter-doni/queries/`:
 ### Supported syntax elements
 
 - Keywords: `constructor`, `meta`, `realtime`, `use`, `for`, `return`, `const`, `auto`, `sound`, `skit`
+- Print statements: `println`, `print`, `cout` with `<<` and `endl`
+- Block signatures: `constructor() -> init { ... }`
+- Calls: `load("a.wav")`, `load::"a.wav"`, `std::sin(x)`, `drums.play()`, `pair.0`
 - Literals: strings, integers, floats
 - Comments: `//` line comments
-- Operators: `<<`, `??`
-- Types: `vector<double>`, `vector<string>`
-- Block structure: braces and indentation
+- Operators: `<<`, `??`, `=`
+- Types: `sound`, `skit`, `vector<double>`
+- Semicolons are optional, as in the interpreter

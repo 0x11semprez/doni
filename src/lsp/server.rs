@@ -4,11 +4,11 @@ use std::sync::Mutex;
 use tower_lsp::jsonrpc::Result;
 use tower_lsp::lsp_types::{
     CompletionOptions, CompletionParams, CompletionResponse, DidChangeTextDocumentParams,
-    DidOpenTextDocumentParams, DidSaveTextDocumentParams, GotoDefinitionParams,
-    GotoDefinitionResponse, Hover, HoverContents, HoverParams, HoverProviderCapability,
-    InitializeParams, InitializeResult, InitializedParams, Location, MarkupContent, MarkupKind,
-    MessageType, OneOf, Position, Range, ServerCapabilities, TextDocumentSyncCapability,
-    TextDocumentSyncKind, Url,
+    DidOpenTextDocumentParams, DidSaveTextDocumentParams, DocumentFormattingParams,
+    GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
+    HoverProviderCapability, InitializeParams, InitializeResult, InitializedParams, Location,
+    MarkupContent, MarkupKind, MessageType, OneOf, Position, Range, ServerCapabilities,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
 };
 use tower_lsp::{Client, LanguageServer};
 
@@ -98,6 +98,7 @@ impl LanguageServer for DoniLanguageServer {
                 }),
                 hover_provider: Some(HoverProviderCapability::Simple(true)),
                 definition_provider: Some(OneOf::Left(true)),
+                document_formatting_provider: Some(OneOf::Left(true)),
                 ..ServerCapabilities::default()
             },
             ..InitializeResult::default()
@@ -211,6 +212,46 @@ impl LanguageServer for DoniLanguageServer {
         drop(docs);
         Ok(location)
     }
+
+    async fn formatting(&self, params: DocumentFormattingParams) -> Result<Option<Vec<TextEdit>>> {
+        let source = {
+            let Ok(docs) = self.documents.lock() else {
+                return Ok(None);
+            };
+            let Some(doc) = docs.get(&params.text_document.uri) else {
+                return Ok(None);
+            };
+            doc.source.clone()
+        };
+
+        Ok(formatting_edits(&source))
+    }
+}
+
+/// Edits that turn `source` into its formatted form.
+///
+/// `None` when the source does not lex; an empty list when it is already
+/// formatted; otherwise one edit replacing the whole document.
+fn formatting_edits(source: &str) -> Option<Vec<TextEdit>> {
+    let formatted = crate::formatter::format_source(source).ok()?;
+    if formatted == source {
+        return Some(Vec::new());
+    }
+    Some(vec![TextEdit {
+        range: Range::new(Position::new(0, 0), document_end(source)),
+        new_text: formatted,
+    }])
+}
+
+/// Position just past the last character, in UTF-16 code units.
+fn document_end(source: &str) -> Position {
+    let line = source.matches('\n').count();
+    let last_line = source.rsplit('\n').next().unwrap_or("");
+    let character = last_line.encode_utf16().count();
+    Position::new(
+        u32::try_from(line).unwrap_or(u32::MAX),
+        u32::try_from(character).unwrap_or(u32::MAX),
+    )
 }
 
 #[cfg(test)]
@@ -224,6 +265,33 @@ impl LanguageServer for DoniLanguageServer {
 )]
 mod tests {
     use super::*;
+
+    #[test]
+    fn formatting_replaces_whole_document() {
+        let source = "meta {\nprint<<1\n}";
+        let edits = formatting_edits(source).unwrap();
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].range.start, Position::new(0, 0));
+        assert_eq!(edits[0].range.end, Position::new(2, 1));
+        assert_eq!(edits[0].new_text, "meta {\n    print << 1\n}\n");
+    }
+
+    #[test]
+    fn formatting_already_formatted_gives_no_edits() {
+        let edits = formatting_edits("meta {\n    print << 1\n}\n").unwrap();
+        assert!(edits.is_empty());
+    }
+
+    #[test]
+    fn formatting_skips_unlexable_source() {
+        assert!(formatting_edits("meta { 1 - 2 }").is_none());
+    }
+
+    #[test]
+    fn document_end_counts_utf16() {
+        assert_eq!(document_end("a\n\u{e9}\u{1f3b5}"), Position::new(1, 3));
+        assert_eq!(document_end("a\n"), Position::new(1, 0));
+    }
 
     #[test]
     fn server_struct_is_debug() {
