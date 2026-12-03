@@ -961,7 +961,7 @@ mod tests {
     #[test]
     fn output_default() {
         let output = Output::default();
-        assert!(output.lines.is_empty());
+        assert_eq!(output.lines.len(), 0);
     }
 
     // --- next_sample_id ---
