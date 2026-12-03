@@ -7,8 +7,10 @@ use tower_lsp::lsp_types::{
     DidOpenTextDocumentParams, DidSaveTextDocumentParams, DocumentFormattingParams,
     GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
     HoverProviderCapability, InitializeParams, InitializeResult, InitializedParams, Location,
-    MarkupContent, MarkupKind, MessageType, OneOf, Position, Range, ServerCapabilities,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
+    MarkupContent, MarkupKind, MessageType, OneOf, Position, Range, SemanticTokens,
+    SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensParams, SemanticTokensResult,
+    SemanticTokensServerCapabilities, ServerCapabilities, TextDocumentSyncCapability,
+    TextDocumentSyncKind, TextEdit, Url,
 };
 use tower_lsp::{Client, LanguageServer};
 
@@ -107,6 +109,15 @@ impl LanguageServer for DoniLanguageServer {
                 hover_provider: Some(HoverProviderCapability::Simple(true)),
                 definition_provider: Some(OneOf::Left(true)),
                 document_formatting_provider: Some(OneOf::Left(true)),
+                semantic_tokens_provider: Some(
+                    SemanticTokensServerCapabilities::SemanticTokensOptions(
+                        SemanticTokensOptions {
+                            legend: super::semantic::legend(),
+                            full: Some(SemanticTokensFullOptions::Bool(true)),
+                            ..SemanticTokensOptions::default()
+                        },
+                    ),
+                ),
                 ..ServerCapabilities::default()
             },
             ..InitializeResult::default()
@@ -234,6 +245,24 @@ impl LanguageServer for DoniLanguageServer {
 
         drop(docs);
         Ok(location)
+    }
+
+    async fn semantic_tokens_full(
+        &self,
+        params: SemanticTokensParams,
+    ) -> Result<Option<SemanticTokensResult>> {
+        let data = self
+            .documents
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&params.text_document.uri)
+            .map(|doc| super::semantic::tokens(&doc.source));
+        Ok(data.map(|data| {
+            SemanticTokensResult::Tokens(SemanticTokens {
+                result_id: None,
+                data,
+            })
+        }))
     }
 
     async fn formatting(&self, params: DocumentFormattingParams) -> Result<Option<Vec<TextEdit>>> {
@@ -422,6 +451,30 @@ mod tests {
         let req = Request::build("shutdown").id(99).finish();
         let resp = h.service.ready().await.unwrap().call(req).await.unwrap();
         assert!(resp.unwrap().is_ok());
+    }
+
+    #[tokio::test]
+    async fn semantic_tokens_carry_thread_modifiers() {
+        let mut h = Harness::start().await;
+        let none = h
+            .request(
+                "textDocument/semanticTokens/full",
+                json!({ "textDocument": { "uri": URI } }),
+            )
+            .await;
+        assert!(none.is_null());
+
+        h.open(DOC).await;
+        let tokens = h
+            .request(
+                "textDocument/semanticTokens/full",
+                json!({ "textDocument": { "uri": URI } }),
+            )
+            .await;
+        let data = tokens["data"].as_array().unwrap();
+        // First token: `constructor` keyword with the I/O thread bit.
+        assert_eq!(data[0], 0);
+        assert_eq!(data[4], 1);
     }
 
     #[tokio::test]

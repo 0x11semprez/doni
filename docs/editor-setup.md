@@ -171,3 +171,25 @@ The grammar ships with highlight queries in `tree-sitter-doni/queries/`:
 - Operators: `<<`, `??`, `=`
 - Types: `sound`, `skit`, `vector<double>`
 - Semicolons are optional, as in the interpreter
+
+## Colors by thread
+
+Each top-level block runs on its own thread, and `doni-lsp` sends semantic tokens that mark the code inside each block with that thread:
+
+| Block         | Thread      | Modifier            | Default color   |
+| ------------- | ----------- | ------------------- | --------------- |
+| `constructor` | file I/O    | `ioThread`          | blue `#61afef`  |
+| `realtime`    | audio       | `audioThread`       | red `#e06c75`   |
+| `meta`        | interpreter | `interpreterThread` | green `#98c379` |
+
+Only identifiers and the block keywords are tinted; strings, numbers and other keywords keep the theme's colors.
+
+Neovim: change or disable the colors with `thread_colors` in `setup`, or override the `@lsp.mod.audioThread.doni` (and the two other) highlight groups:
+
+```lua
+require("doni").setup({
+  thread_colors = { audio = "#ff9e64", io = false },
+})
+```
+
+VS Code: install the extension from `editors/vscode` (see its README) and override the rules in `editor.semanticTokenColorCustomizations`.

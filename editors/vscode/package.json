@@ -1,0 +1,66 @@
+{
+  "name": "doni",
+  "displayName": "Doni",
+  "description": "Doni language support: highlighting, LSP, and one color per thread.",
+  "version": "0.1.0",
+  "publisher": "doni",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/0x11semprez/doni.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Programming Languages", "Formatters"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "doni",
+        "aliases": ["Doni", "doni"],
+        "extensions": [".doni"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "doni",
+        "scopeName": "source.doni",
+        "path": "./syntaxes/doni.tmLanguage.json"
+      }
+    ],
+    "semanticTokenModifiers": [
+      { "id": "ioThread", "description": "Runs on the file I/O thread (constructor block)" },
+      { "id": "audioThread", "description": "Runs on the audio thread (realtime block)" },
+      { "id": "interpreterThread", "description": "Runs on the interpreter thread (meta block)" }
+    ],
+    "configurationDefaults": {
+      "[doni]": {
+        "editor.semanticHighlighting.enabled": true
+      },
+      "editor.semanticTokenColorCustomizations": {
+        "rules": {
+          "*.ioThread:doni": "#61afef",
+          "*.audioThread:doni": "#e06c75",
+          "*.interpreterThread:doni": "#98c379"
+        }
+      }
+    },
+    "configuration": {
+      "title": "Doni",
+      "properties": {
+        "doni.lsp.path": {
+          "type": "string",
+          "default": "doni-lsp",
+          "description": "Path to the doni-lsp executable."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  }
+}
