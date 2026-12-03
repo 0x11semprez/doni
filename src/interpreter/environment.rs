@@ -76,6 +76,7 @@ impl Environment {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -223,5 +224,12 @@ mod tests {
         let entries = env.dump_global();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].0, "global");
+    }
+
+    #[test]
+    fn define_without_scope_is_ignored() {
+        let mut env = Environment { scopes: Vec::new() };
+        env.define("x".to_string(), Value::Int(1));
+        assert!(env.scopes.is_empty());
     }
 }

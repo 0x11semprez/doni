@@ -177,6 +177,7 @@ impl AudioEngine {
     }
 
     /// Start audio playback on default output device.
+    #[cfg_attr(coverage_nightly, coverage(off))]
     pub fn start(&mut self) -> Result<(), DoniError> {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
@@ -254,6 +255,7 @@ impl Drop for AudioEngine {
     }
 }
 
+#[cfg_attr(coverage_nightly, coverage(off))]
 fn build_output_stream(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
@@ -309,6 +311,7 @@ fn build_output_stream(
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -791,5 +794,26 @@ mod tests {
     fn stopped_engine_is_idle() {
         let engine = AudioEngine::new().unwrap();
         assert!(engine.is_idle());
+    }
+
+    #[test]
+    fn running_engine_waits_for_audio_thread() {
+        let mut engine = AudioEngine::new().unwrap();
+        engine.running.store(true, Ordering::Release);
+        engine.send(AudioCommand::StopAll).unwrap();
+        assert!(!engine.is_idle());
+
+        let status = Arc::clone(&engine.status);
+        let audio_thread = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            status.processed.fetch_add(1, Ordering::Release);
+        });
+        engine.wait_until_idle(Duration::from_millis(1));
+        assert!(engine.is_idle());
+        audio_thread.join().unwrap();
+
+        engine.status.active.store(1, Ordering::Release);
+        assert!(!engine.is_idle());
+        engine.running.store(false, Ordering::Release);
     }
 }

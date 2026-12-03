@@ -443,3 +443,143 @@ fn missing_file_exit_code_one() {
 fn bad_flag_exit_code_two() {
     doni().arg("--nonsense").assert().code(2);
 }
+
+// --- Formatter ---
+
+fn temp_doni(contents: &str) -> tempfile::NamedTempFile {
+    let mut file = tempfile::Builder::new().suffix(".doni").tempfile().unwrap();
+    file.write_all(contents.as_bytes()).unwrap();
+    file
+}
+
+#[test]
+fn fmt_rewrites_unformatted_file() {
+    let file = temp_doni("meta {\nprintln<<1\n}");
+    doni()
+        .args(["fmt"])
+        .arg(file.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("formatted"));
+    let contents = std::fs::read_to_string(file.path()).unwrap();
+    assert_eq!(contents, "meta {\n    println << 1\n}\n");
+}
+
+#[test]
+fn fmt_leaves_formatted_file_alone() {
+    let file = temp_doni("meta {\n    println << 1\n}\n");
+    doni()
+        .args(["fmt"])
+        .arg(file.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::is_empty());
+}
+
+#[test]
+fn fmt_check_reports_without_writing() {
+    let file = temp_doni("meta {\nprintln<<1\n}");
+    doni()
+        .args(["fmt", "--check"])
+        .arg(file.path())
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("would reformat"));
+    let contents = std::fs::read_to_string(file.path()).unwrap();
+    assert_eq!(contents, "meta {\nprintln<<1\n}");
+}
+
+#[test]
+fn fmt_missing_file_fails() {
+    doni()
+        .args(["fmt", "/nonexistent/file.doni"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("cannot read"));
+}
+
+#[test]
+fn fmt_lex_error_fails() {
+    let file = temp_doni("meta { x = 1 - 2 }");
+    doni().args(["fmt"]).arg(file.path()).assert().code(1);
+}
+
+#[cfg(unix)]
+#[test]
+fn fmt_unwritable_file_fails() {
+    use std::os::unix::fs::PermissionsExt;
+    let file = temp_doni("meta {\nprintln<<1\n}");
+    std::fs::set_permissions(file.path(), std::fs::Permissions::from_mode(0o444)).unwrap();
+    let result = doni().args(["fmt"]).arg(file.path()).assert();
+    // Root can write read-only files; only check the failure path otherwise.
+    if std::fs::OpenOptions::new()
+        .write(true)
+        .open(file.path())
+        .is_err()
+    {
+        result
+            .code(1)
+            .stderr(predicate::str::contains("cannot write"));
+    }
+}
+
+// --- Playback ---
+
+#[test]
+fn play_without_audio_warns_and_succeeds() {
+    let file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 8000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(file.path(), spec).unwrap();
+    for _ in 0..80 {
+        writer.write_sample(0_i16).unwrap();
+    }
+    writer.finalize().unwrap();
+
+    let code = format!(
+        "constructor {{\n    sound s = load(\"{}\")\n}}\nrealtime {{\n    s.play()\n}}\n",
+        file.path().display()
+    );
+    doni()
+        .env("DONI_NO_AUDIO", "1")
+        .args(["-e", &code])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("sound disabled"));
+}
+
+#[test]
+fn eval_parse_error_after_lexing() {
+    doni().args(["-e", "meta { println << }"]).assert().code(1);
+}
+
+#[test]
+fn dump_ast_parse_error_after_lexing() {
+    let file = temp_doni("meta { println << }");
+    doni().arg("--dump-ast").arg(file.path()).assert().code(1);
+}
+
+// --- Language server binary ---
+
+fn lsp_message(body: &str) -> String {
+    format!("Content-Length: {}\r\n\r\n{body}", body.len())
+}
+
+#[test]
+fn lsp_binary_answers_initialize_and_exits_on_eof() {
+    let input = lsp_message(
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#,
+    );
+
+    Command::cargo_bin("doni-lsp")
+        .unwrap()
+        .write_stdin(input)
+        .timeout(std::time::Duration::from_secs(10))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("completionProvider"));
+}

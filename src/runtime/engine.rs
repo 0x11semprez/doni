@@ -46,7 +46,7 @@ impl std::fmt::Debug for DoniRuntime {
 /// Handle to the file I/O worker thread.
 struct IoWorkerHandle {
     sender: mpsc::Sender<IoRequest>,
-    handle: Option<thread::JoinHandle<()>>,
+    handle: thread::JoinHandle<()>,
 }
 
 /// Request to load a sample from disk.
@@ -65,7 +65,8 @@ impl DoniRuntime {
         })
     }
 
-    /// Start the audio engine and file I/O worker.
+    /// Start the audio engine and file I/O worker. Needs real audio hardware.
+    #[cfg_attr(coverage_nightly, coverage(off))]
     pub fn start(&mut self) -> Result<(), DoniError> {
         self.engine.start()?;
         self.start_io_worker();
@@ -165,18 +166,13 @@ impl DoniRuntime {
             }
         });
 
-        self.io_handle = Some(IoWorkerHandle {
-            sender: tx,
-            handle: Some(handle),
-        });
+        self.io_handle = Some(IoWorkerHandle { sender: tx, handle });
     }
 
     fn stop_io_worker(&mut self) {
-        if let Some(mut worker) = self.io_handle.take() {
-            drop(worker.sender);
-            if let Some(handle) = worker.handle.take() {
-                let _ = handle.join();
-            }
+        if let Some(IoWorkerHandle { sender, handle }) = self.io_handle.take() {
+            drop(sender);
+            let _ = handle.join();
         }
     }
 
@@ -227,6 +223,7 @@ fn load_sample_data(path: &str) -> Result<Vec<f32>, DoniError> {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -476,5 +473,49 @@ mod tests {
             )
             .unwrap();
         assert_eq!(output.lines[0], "done");
+    }
+
+    #[test]
+    fn run_file_async_missing_file_is_an_error() {
+        let mut runtime = DoniRuntime::new().unwrap();
+        let err = runtime
+            .run_file_async(Path::new("/nonexistent/prog.doni"))
+            .unwrap_err();
+        assert!(err.message.contains("cannot read"));
+    }
+
+    #[test]
+    fn io_worker_loads_real_sample() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tone.wav");
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 8000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+        for _ in 0..100 {
+            writer.write_sample(1000_i16).unwrap();
+        }
+        writer.finalize().unwrap();
+
+        let mut runtime = DoniRuntime::new().unwrap();
+        runtime.start_io_worker();
+        let rx = runtime.load_sample_async(path.to_str().unwrap()).unwrap();
+        assert_eq!(rx.recv().unwrap().unwrap().len(), 100);
+    }
+
+    #[test]
+    fn load_after_worker_died_is_an_error() {
+        let mut runtime = DoniRuntime::new().unwrap();
+        let (sender, receiver) = mpsc::channel::<IoRequest>();
+        drop(receiver);
+        runtime.io_handle = Some(IoWorkerHandle {
+            sender,
+            handle: thread::spawn(|| {}),
+        });
+        let err = runtime.load_sample_async("x.wav").unwrap_err();
+        assert!(err.message.contains("shut down"));
     }
 }

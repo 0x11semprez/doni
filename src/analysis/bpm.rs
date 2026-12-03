@@ -13,10 +13,9 @@ pub fn detect_bpm(samples: &[f32], sample_rate: u32) -> Option<f64> {
         return None;
     }
 
+    // At least four frames means at least seven onset values, so the
+    // autocorrelation always has data to work with.
     let onset_signal = compute_onset_signal(samples, frame_size, hop_size);
-    if onset_signal.len() < 2 {
-        return None;
-    }
 
     let onset_rate = rate / hop_size as f64;
     find_bpm_from_onsets(&onset_signal, onset_rate)
@@ -67,9 +66,8 @@ fn find_bpm_from_onsets(onsets: &[f64], onset_rate: f64) -> Option<f64> {
             }
         }
 
-        if count > 0 {
-            corr /= count as f64;
-        }
+        // `lag < onsets.len()`, so `count` is at least 1.
+        corr /= count.max(1) as f64;
 
         if corr > best_corr {
             best_corr = corr;
@@ -100,6 +98,7 @@ pub fn to_mono(samples: &[f32], channels: u16) -> Vec<f32> {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,

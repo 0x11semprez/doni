@@ -221,6 +221,7 @@ fn pearson_correlation(a: &[f64; 12], b: &[f64; 12]) -> f64 {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -401,5 +402,28 @@ mod tests {
         let rotated = rotate_chroma(&chroma, 1);
         assert!((rotated[0] - 2.0).abs() < f64::EPSILON);
         assert!((rotated[11] - 1.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn every_pitch_class_has_a_name() {
+        let names: Vec<String> = PitchClass::ALL.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            names,
+            [
+                "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+            ]
+        );
+    }
+
+    #[test]
+    fn low_sample_rate_skips_frequencies_above_nyquist() {
+        let tone = generate_tone(220.0, 1000, 0.5);
+        let chroma = compute_chromagram(&tone, 1000);
+        assert!(chroma.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn flat_profile_has_zero_correlation() {
+        assert!(pearson_correlation(&[1.0; 12], &[2.0; 12]).abs() < f64::EPSILON);
     }
 }
