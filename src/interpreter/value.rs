@@ -63,6 +63,7 @@ impl fmt::Display for Value {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -164,5 +165,13 @@ mod tests {
             name: "x".to_string(),
         };
         assert_eq!(val.type_name(), "Sound");
+    }
+
+    #[test]
+    fn skit_display() {
+        let skit = Value::Skit {
+            name: "beat".to_string(),
+        };
+        assert_eq!(skit.to_string(), "Skit(beat)");
     }
 }

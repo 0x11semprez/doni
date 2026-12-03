@@ -70,7 +70,7 @@ fn run_source(source: &str, _label: &str) -> ExitCode {
         }
     };
 
-    let mut interp = Interpreter::new(PlaybackSink::new());
+    let mut interp = Interpreter::new(PlaybackSink::from_env());
     match interp.run(&program) {
         Ok(_) => {
             for line in &interp.output().lines {

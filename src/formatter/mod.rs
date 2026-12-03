@@ -20,16 +20,21 @@ pub fn format_source(source: &str) -> Result<String, DoniError> {
     let tokens = Lexer::new(source).tokenize()?;
     let formatted = layout(&tokens);
 
+    verify(&tokens, formatted)
+}
+
+/// Check that `formatted` lexes to the same tokens as the original source.
+fn verify(tokens: &[Token], formatted: String) -> Result<String, DoniError> {
     let reformatted_tokens = Lexer::new(&formatted).tokenize()?;
-    if !same_tokens(&tokens, &reformatted_tokens) {
-        return Err(DoniError::new(
+    if same_tokens(tokens, &reformatted_tokens) {
+        Ok(formatted)
+    } else {
+        Err(DoniError::new(
             ErrorKind::Syntax,
             "formatter changed the meaning of the source; file left untouched".to_string(),
         )
-        .with_code(ErrorCode::E001));
+        .with_code(ErrorCode::E001))
     }
-
-    Ok(formatted)
 }
 
 fn same_tokens(a: &[Token], b: &[Token]) -> bool {
@@ -50,11 +55,7 @@ fn layout(tokens: &[Token]) -> String {
     let mut depth: usize = 0;
     let mut prev: Option<&[&Token]> = None;
 
-    for line in &lines {
-        let Some(first) = line.first() else {
-            continue;
-        };
-
+    for (first, line) in lines.iter().filter_map(|l| Some((l.first()?, l))) {
         if let Some(prev_line) = prev {
             let prev_last = prev_line.last().map_or(0, |t| end_line(t));
             let gap = first.span.line.saturating_sub(prev_last + 1);
@@ -177,6 +178,7 @@ fn needs_space(before: &Token, after: &Token) -> bool {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
@@ -249,5 +251,12 @@ mod tests {
     #[test]
     fn lex_errors_are_reported() {
         assert!(format_source("meta { x = 1 - 2 }").is_err());
+    }
+
+    #[test]
+    fn verify_rejects_changed_tokens() {
+        let tokens = Lexer::new("meta { x }").tokenize().unwrap();
+        assert!(verify(&tokens, "meta { y }".to_string()).is_err());
+        assert!(verify(&tokens, "meta {\n    x\n}\n".to_string()).is_ok());
     }
 }

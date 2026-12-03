@@ -233,6 +233,7 @@ impl Lexer {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -640,5 +641,35 @@ mod tests {
         let tokens = Lexer::new("42.").tokenize().unwrap();
         assert!(tokens.iter().any(|t| t.kind == TokenKind::IntLiteral));
         assert!(tokens.iter().any(|t| t.kind == TokenKind::Dot));
+    }
+
+    #[test]
+    fn every_keyword_round_trips() {
+        for word in [
+            "use",
+            "std",
+            "constructor",
+            "realtime",
+            "actual",
+            "static",
+            "set",
+            "sound",
+            "skit",
+            "return",
+            "play",
+            "load",
+            "cout",
+            "endl",
+            "init",
+            "music",
+            "meta",
+            "mut",
+            "for",
+            "const",
+            "auto",
+        ] {
+            let tokens = Lexer::new(word).tokenize().unwrap();
+            assert_ne!(tokens[0].kind, TokenKind::Identifier, "{word}");
+        }
     }
 }

@@ -40,81 +40,88 @@ jobs:
           sudo apt-get install -y libasound2-dev g++
       - name: cargo clippy --all-targets
         run: cargo clippy --all-targets -- -D warnings
+      - name: cargo clippy --release
+        run: cargo clippy --release -- -D warnings
 
-  build:
-    name: Build
+  docs:
+    name: Docs
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev
+      - name: cargo doc
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --no-deps
+
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev g++
       - name: cargo build
-        run: cargo build --verbose
+        run: cargo build --all-targets --verbose
       - name: cargo build --release
         run: cargo build --release --verbose
 
-  test-unit:
-    name: Unit Tests
-    runs-on: ubuntu-latest
+  test:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        # Plugin tests compile C test plugins with `cc`, so Windows only builds.
+        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install system dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev g++
-      - name: cargo test --lib
-        run: cargo test --lib --verbose
-
-  test-integration:
-    name: Integration Tests
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev g++
-      - name: cargo test --test '*'
-        run: |
-          if ls tests/*.rs 1>/dev/null 2>&1; then
-            cargo test --test '*' --verbose
-          else
-            echo "No integration tests found, skipping"
-          fi
-
-  test-doc:
-    name: Doc Tests
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
-    needs: build
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev g++
-      - name: cargo test --doc
+      - name: Unit tests
+        run: cargo test --lib --bins --verbose
+      - name: Integration and E2E tests
+        run: cargo test --tests --verbose
+      - name: Doc tests
         run: cargo test --doc --verbose
 
   coverage:
-    name: Coverage (90% gate)
+    name: Coverage (100% lines and functions)
     runs-on: ubuntu-latest
-    needs: [test-unit, test-integration]
+    needs: test
+    env:
+      # Test modules and hardware-only functions are marked
+      # `coverage(off)`, which needs nightly. Pinned so the gate only moves
+      # when we bump it on purpose.
+      NIGHTLY: nightly-2026-12-03
+      # cargo-llvm-cov does not find test binaries in the new build-dir layout yet.
+      CARGO_UNSTABLE_BUILD_DIR_NEW_LAYOUT: "false"
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.NIGHTLY }}
+          components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
       - name: Install system dependencies
         run: |
@@ -122,12 +129,82 @@ jobs:
           sudo apt-get install -y libasound2-dev g++
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
-      - name: Coverage report
+      - name: Coverage gate
         run: |
-          cargo llvm-cov --summary-only 2>&1 | tee coverage.txt
-          LINE_COV=$(grep "TOTAL" coverage.txt | awk '{print $10}' | tr -d '%')
-          echo "Line coverage: ${LINE_COV}%"
-          if [ "$(echo "$LINE_COV < 90" | bc)" -eq 1 ]; then
-            echo "::error::Coverage ${LINE_COV}% is below 90% threshold"
-            exit 1
-          fi
+          cargo +${NIGHTLY} llvm-cov --show-missing-lines \
+            --fail-under-lines 100 --fail-under-functions 100 \
+            --lcov --output-path lcov.info
+          cargo +${NIGHTLY} llvm-cov report --summary-only --show-missing-lines
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lcov
+          path: lcov.info
+
+  examples:
+    name: Examples
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev
+      - name: Run examples
+        env:
+          DONI_NO_AUDIO: "1"
+        run: |
+          for f in examples/hello.doni tests/fixtures/*.doni; do
+            case "$f" in *error*) continue ;; esac
+            echo "::group::$f"
+            cargo run --quiet -- "$f"
+            echo "::endgroup::"
+          done
+      - name: Demo parses (it needs audio files to run)
+        run: cargo run --quiet -- --dump-ast examples/demo.doni > /dev/null
+      - name: Examples are formatted
+        run: cargo run --quiet -- fmt --check examples/demo.doni examples/hello.doni
+
+  tree-sitter:
+    name: Tree-sitter grammar
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tree-sitter-doni
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generated parser is up to date
+        run: |
+          npx --yes tree-sitter-cli@0.26.9 generate
+          git diff --exit-code -- src
+      - name: Corpus tests
+        run: npx --yes tree-sitter-cli@0.26.9 test
+      - name: Examples parse without errors
+        run: npx --yes tree-sitter-cli@0.26.9 parse --quiet ../examples/demo.doni ../examples/hello.doni
+
+  neovim:
+    name: Neovim plugin
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+      - name: Plugin loads and parses a Doni buffer
+        run: nvim --headless -u NONE -l editors/neovim/tests/smoke.lua
+
+  audit:
+    name: Security audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@cargo-audit
+      - name: cargo audit
+        run: cargo audit
