@@ -147,6 +147,14 @@ impl<S: CommandSink> Interpreter<S> {
         self.env.dump_global()
     }
 
+    /// Forget every variable, import and output line. The sink stays, so
+    /// an open audio device and the sounds it plays are kept.
+    pub fn reset(&mut self) {
+        self.env = Environment::new();
+        self.output = Output::default();
+        self.imports.clear();
+    }
+
     /// Consume the interpreter and return the command sink.
     pub fn into_sink(self) -> S {
         self.sink
@@ -979,6 +987,25 @@ mod tests {
     }
 
     // --- Output ---
+
+    #[test]
+    fn reset_clears_state_and_keeps_sink() {
+        let mut interp = Interpreter::new(VecSink::default());
+        let program = Parser::new(
+            Lexer::new("use std::io constructor { vector<int> x = 1; println << x; }")
+                .tokenize()
+                .unwrap(),
+        )
+        .parse()
+        .unwrap();
+        interp.run(&program).unwrap();
+        interp.sink.commands.push(AudioCommand::StopAll);
+        interp.reset();
+        assert_eq!(interp.dump_env().len(), 0);
+        assert_eq!(interp.output().lines.len(), 0);
+        assert_eq!(interp.imports.len(), 0);
+        assert_eq!(interp.into_sink().commands.len(), 1);
+    }
 
     #[test]
     fn output_default() {
