@@ -193,8 +193,8 @@ fn needs_space(before: &Token, after: &Token) -> bool {
     use TokenKind as K;
 
     let tight = match (&before.kind, &after.kind) {
-        // Trailing comment and `for (`: keep one space.
-        (_, K::Comment) | (K::For, K::LeftParen) => false,
+        // Trailing comment and `for (`, `if (`...: keep one space.
+        (_, K::Comment) | (K::For | K::If | K::El | K::While | K::Switch, K::LeftParen) => false,
         // Punctuation that hugs its neighbours, generics (vector<double>),
         // reference bindings (auto& x) and empty blocks ({}).
         (
@@ -238,6 +238,13 @@ mod tests {
     fn reindents_blocks() {
         let input = "constructor {\nsound a = load(\"a.wav\")\n      a.play()\n}\n";
         let expected = "constructor {\n    sound a = load(\"a.wav\")\n    a.play()\n}\n";
+        assert_eq!(fmt(input), expected);
+    }
+
+    #[test]
+    fn control_flow_keywords_keep_space_before_paren() {
+        let input = "meta {\nif(a){\n}el(b){\n}e{\n}\nwhile(a){\n}\nswitch(a){\n}\n}\n";
+        let expected = "meta {\n    if (a) {\n    } el (b) {\n    } e {\n    }\n    while (a) {\n    }\n    switch (a) {\n    }\n}\n";
         assert_eq!(fmt(input), expected);
     }
 

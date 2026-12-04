@@ -37,6 +37,10 @@ pub enum Statement {
     PrintLn(PrintLn),
     ForLoop(ForLoop),
     TypedDecl(TypedDecl),
+    If(IfStmt),
+    Switch(SwitchStmt),
+    While(WhileLoop),
+    CFor(Box<CForLoop>),
 }
 
 #[derive(Debug, Clone)]
@@ -210,4 +214,55 @@ pub enum DeclType {
     Vector(Box<Self>),
     RingBuffer(Box<Self>, usize),
     Buffer(Box<Self>, usize),
+}
+
+/// `if (c) { } el (c) { } e { }`. The first branch is the `if`, the
+/// others are `el` branches, tried in order.
+#[derive(Debug, Clone)]
+pub struct IfStmt {
+    pub branches: Vec<CondBranch>,
+    pub else_body: Option<Vec<Statement>>,
+    pub span: Span,
+}
+
+/// A condition and the body that runs when it holds.
+#[derive(Debug, Clone)]
+pub struct CondBranch {
+    pub condition: Expr,
+    pub body: Vec<Statement>,
+}
+
+/// `switch (subject) { case v: ... default: ... }`, with no fallthrough.
+#[derive(Debug, Clone)]
+pub struct SwitchStmt {
+    pub subject: Expr,
+    pub arms: Vec<SwitchArm>,
+    pub span: Span,
+}
+
+/// One body of a `switch` and every label stacked in front of it.
+#[derive(Debug, Clone)]
+pub struct SwitchArm {
+    pub values: Vec<Expr>,
+    pub is_default: bool,
+    pub body: Vec<Statement>,
+}
+
+/// `while (condition) { }`.
+#[derive(Debug, Clone)]
+pub struct WhileLoop {
+    pub condition: Expr,
+    pub body: Vec<Statement>,
+    pub span: Span,
+}
+
+/// `for (init; condition; step) { }`. A missing step after a declared
+/// loop variable is filled in by the parser as `i++`.
+#[derive(Debug, Clone)]
+pub struct CForLoop {
+    pub init: Option<Box<Statement>>,
+    pub condition: Option<Expr>,
+    pub step: Option<Expr>,
+    pub body: Vec<Statement>,
+    pub span: Span,
 }

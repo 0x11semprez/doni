@@ -16,6 +16,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[path = "control.rs"]
+mod control;
 #[path = "typed.rs"]
 mod typed;
 
@@ -192,6 +194,10 @@ impl<S: CommandSink> Interpreter<S> {
             Statement::PrintLn(println) => self.eval_println(println),
             Statement::ForLoop(for_loop) => self.eval_for_loop(for_loop),
             Statement::TypedDecl(decl) => self.eval_typed_decl(decl),
+            Statement::If(stmt) => self.eval_if(stmt),
+            Statement::Switch(stmt) => self.eval_switch(stmt),
+            Statement::While(stmt) => self.eval_while(stmt),
+            Statement::CFor(stmt) => self.eval_c_for(stmt),
         }
     }
 
@@ -255,6 +261,15 @@ impl<S: CommandSink> Interpreter<S> {
             }
             Expr::Assign(assign) => self.eval_assign(assign),
             Expr::Index(index) => {
+                // Borrow a named vector instead of copying it on every access.
+                if let Expr::Identifier(name, name_span) = index.object.as_ref() {
+                    let position = self.eval_expr(&index.index)?;
+                    let object = self
+                        .env
+                        .get(name)
+                        .map_err(|e| e.with_location(span_to_location(name_span)))?;
+                    return ops::index(object, &position, &index.span);
+                }
                 let object = self.eval_expr(&index.object)?;
                 let position = self.eval_expr(&index.index)?;
                 ops::index(&object, &position, &index.span)
@@ -428,6 +443,10 @@ impl<S: CommandSink> Interpreter<S> {
 
             // Error handling
             "expect" => self.method_expect(&object, call),
+
+            // Loops
+            "index" => self.method_index(call),
+            "size" => Self::method_size(&object, call),
 
             other => Err(runtime_error(
                 &call.span,
@@ -747,11 +766,12 @@ impl<S: CommandSink> Interpreter<S> {
         };
 
         self.env.push_scope();
-        for item in &items {
+        for (index, item) in items.iter().enumerate() {
             self.env.define(for_loop.binding.name.clone(), item.clone());
-            for stmt in &for_loop.body {
-                self.eval_statement(stmt)?;
-            }
+            let position = Value::Int(i64::try_from(index).unwrap_or(i64::MAX));
+            self.env
+                .define(control::index_key(&for_loop.binding.name), position);
+            self.run_body(&for_loop.body)?;
         }
         self.env.pop_scope()?;
 
