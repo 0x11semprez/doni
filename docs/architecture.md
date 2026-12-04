@@ -36,6 +36,38 @@ If any step fails, the errors go back to the editor and the old `realtime` code 
 
 The mixer writes to the system default output device through cpal: ALSA or PulseAudio on Linux, CoreAudio on macOS, WASAPI on Windows. When the default device changes, playback follows it (#53).
 
+## Code map: what runs today
+
+The first diagram shows where Doni is going. This one shows the code as it is now, function by function.
+
+![Doni code map](architecture-code.svg)
+
+### From `doni file.doni` to the speakers
+
+1. `main()` reads the arguments with `Cli::parse_from` and calls `run_file`, which reads the file and calls `run_source`.
+2. `Lexer::new(source).tokenize()` returns a `Vec<Token>`. `scan_token` reads one token at a time, and `TokenKind::keyword_from_str` tells keywords from identifiers. Each token keeps its `Span` (line and column) for error messages.
+3. `Parser::new(tokens).parse()` returns a `Program` with its `use` lines and its three blocks. `parse_block` calls `parse_statement` for each statement, and expressions go through `parse_expr`, `parse_primary` and `parse_dot_access`.
+4. `Interpreter::new(PlaybackSink::from_env())` creates the interpreter, and `run` executes the program. `eval_use` checks each `use` line with `resolve_use`. `eval_block` then runs `constructor`, `meta` and `realtime`, in that order and once each.
+5. Inside a block, `eval_statement` dispatches to `eval_var_decl`, `eval_println`, `eval_for_loop` or `eval_expr`. A `load()` call goes to `eval_load`, which decodes the file with `SampleLoader::load` (symphonia). A method call such as `drums.play()` goes to `eval_method_call`, then `method_play`.
+6. `method_play` builds an `AudioCommand::Play` holding the samples in an `Arc<Vec<f32>>`, so nothing is copied, and passes it to `sink.send`.
+7. `PlaybackSink::send` opens the sound card on the first command: `open_device` calls `AudioEngine::new` and `start`. `start` starts the device thread with `DeviceThread::spawn`, and that thread opens the cpal stream with `backend.start(renderer)`.
+8. `AudioEngine::send` pushes the command into the `rtrb` ring buffer, which holds 1024 commands.
+9. On the audio thread, cpal calls `Renderer::render` for each buffer. It takes the mixer state out of the `HandOff` cell, pops every pending command, applies each one with `MixerState::process_command`, mixes with `mix_into` (resampling, volume, clamping) and puts the state back. It never allocates, locks or does I/O.
+10. `render` also updates two atomic counters in `PlaybackStatus`. At the end of `run_source`, `wait_until_finished` polls them through `is_idle` every 20 ms and returns when every sound has finished.
+
+### The other entry points
+
+- `doni` with no arguments starts the REPL. `Repl::run` reads lines, waits for unclosed braces with `input_is_incomplete`, wraps bare statements in `constructor { ... }` with `wrap_for_repl`, then runs the same lexer, parser and interpreter. Variables are kept between lines, and `.clear` calls `Interpreter::reset`.
+- `doni-lsp` runs the language server on tokio. Each change to a file calls `analyze_document`, which lexes and parses it and turns errors into diagnostics with `diagnostics::from_doni_error`. Completion, hover, go to definition, semantic tokens (the thread colors) and formatting each have their own function in `src/lsp/`.
+- `doni fmt` calls `formatter::format_source` on each file.
+
+### Known gaps in today's code
+
+- `bpm()` returns `240 / duration` and `key()` returns a fixed value, even though `analysis::detect_bpm` and `detect_key` exist (#73).
+- `reverb()` and `delay()` check their arguments and do nothing. The effects in `src/effects/builtin.rs` are not connected to the mixer (#70).
+- `realtime` runs once, like the other blocks (#69).
+- `DoniRuntime` in `src/runtime/engine.rs` still sends commands to a `VecSink`.
+
 ## Where the code lives
 
 | Part | Path |
@@ -51,4 +83,4 @@ The mixer writes to the system default output device through cpal: ALSA or Pulse
 | REPL | `src/repl/` |
 | Editor plugins | `editors/`, `tree-sitter-doni/` |
 
-The diagram is generated as SVG. To edit it, change `docs/architecture.svg` and check the result with `rsvg-convert docs/architecture.svg -o /tmp/arch.png`.
+Both diagrams are SVG files. To edit one, change `docs/architecture.svg` or `docs/architecture-code.svg` and check the result with `rsvg-convert docs/architecture-code.svg -o /tmp/code.png`.

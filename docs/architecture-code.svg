@@ -1,0 +1,303 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1700" height="2201" viewBox="0 0 1700 2201">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d1017"/><stop offset="1" stop-color="#151a24"/></linearGradient>
+  <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#000" flood-opacity="0.45"/></filter>
+  <marker id="a8b93a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b93a7"/></marker><marker id="a56b6c2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#56b6c2"/></marker><marker id="a61afef" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#61afef"/></marker><marker id="ae5c07b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e5c07b"/></marker><marker id="a98c379" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#98c379"/></marker><marker id="ac678dd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c678dd"/></marker><marker id="ae06c75" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e06c75"/></marker>
+</defs>
+<rect width="1700" height="2201" fill="url(#bg)"/>
+<text x="60" y="72" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="800" fill="#e6e9ef" text-anchor="start" letter-spacing="-1" xml:space="preserve">Doni</text>
+<text x="168" y="72" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="300" fill="#8b93a7" text-anchor="start" letter-spacing="-1" xml:space="preserve">code map</text>
+<text x="60" y="104" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">What runs today, function by function, from the command line to the speakers.</text>
+<text x="60" y="136" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#5d6579" text-anchor="start" letter-spacing="2" xml:space="preserve">ENTRY POINTS</text>
+<g filter="url(#shadow)">
+<rect x="60" y="150" width="510" height="294" rx="14" fill="#1b2130" stroke="#61afef66" stroke-width="1.5"/>
+</g>
+<rect x="60" y="150" width="510" height="5" rx="2.5" fill="#61afef"/>
+<text x="82" y="184" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#61afef" text-anchor="start" xml:space="preserve">doni CLI</text>
+<text x="548" y="184" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/main.rs · src/cli/</text>
+<line x1="82" y1="200" x2="548" y2="200" stroke="#2c3447"/>
+<text x="82.0" y="224" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">main()</text>
+<text x="98.8" y="245" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Cli::parse_from(args) → Action</text>
+<text x="98.8" y="266" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">RunFile → run_file(path) → run_source</text>
+<text x="98.8" y="287" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Eval    → run_source(code)</text>
+<text x="115.6" y="308" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Lexer → Parser → Interpreter</text>
+<text x="115.6" y="329" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Interpreter::new(PlaybackSink::from_env())</text>
+<text x="115.6" y="350" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">sink.wait_until_finished()</text>
+<text x="98.8" y="371" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Repl    → Repl::new().run()</text>
+<text x="98.8" y="392" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Format  → format_files → format_source</text>
+<text x="98.8" y="413" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">DumpTokens · DumpAst</text>
+<g filter="url(#shadow)">
+<rect x="595" y="150" width="510" height="273" rx="14" fill="#1b2130" stroke="#61afef66" stroke-width="1.5"/>
+</g>
+<rect x="595" y="150" width="510" height="5" rx="2.5" fill="#61afef"/>
+<text x="617" y="184" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#61afef" text-anchor="start" xml:space="preserve">REPL</text>
+<text x="1083" y="184" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/repl/session.rs</text>
+<line x1="617" y1="200" x2="1083" y2="200" stroke="#2c3447"/>
+<text x="617.0" y="224" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Repl::new() → Interpreter&lt;PlaybackSink&gt;</text>
+<text x="617.0" y="245" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">run()  # loop on read_line</text>
+<text x="633.8" y="266" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">handle_dot_command</text>
+<text x="650.6" y="287" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">.help .env .clear .history .quit</text>
+<text x="633.8" y="308" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">input_is_incomplete  # waits for the closing }</text>
+<text x="633.8" y="329" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_and_print(input)</text>
+<text x="650.6" y="350" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">wrap_for_repl → constructor { … }</text>
+<text x="650.6" y="371" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Lexer → Parser → interpreter.run</text>
+<text x="633.8" y="392" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">.clear → Interpreter::reset()</text>
+<g filter="url(#shadow)">
+<rect x="1130" y="150" width="510" height="294" rx="14" fill="#1b2130" stroke="#98c37966" stroke-width="1.5"/>
+</g>
+<rect x="1130" y="150" width="510" height="5" rx="2.5" fill="#98c379"/>
+<text x="1152" y="184" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#98c379" text-anchor="start" xml:space="preserve">doni-lsp</text>
+<text x="1618" y="184" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/bin/doni_lsp.rs · src/lsp/</text>
+<line x1="1152" y1="200" x2="1618" y2="200" stroke="#2c3447"/>
+<text x="1152.0" y="224" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">main() → LspService::new(DoniLanguageServer::new)</text>
+<text x="1152.0" y="245" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">did_open · did_change · did_save</text>
+<text x="1168.8" y="266" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">analyze_document</text>
+<text x="1185.6" y="287" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Lexer::tokenize → Parser::parse</text>
+<text x="1185.6" y="308" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">diagnostics::from_doni_error</text>
+<text x="1152.0" y="329" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">completion  → completions::complete</text>
+<text x="1152.0" y="350" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">hover       → hover_for_identifier</text>
+<text x="1152.0" y="371" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">goto_definition → find_variable_in_program</text>
+<text x="1152.0" y="392" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">semantic_tokens_full → semantic::tokens</text>
+<text x="1152.0" y="413" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">formatting  → formatting_edits → format_source</text>
+<line x1="850" y1="452" x2="850" y2="526" stroke="#e5c07b" stroke-width="2" marker-end="url(#ae5c07b)"/>
+<text x="862" y="494.0" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#e5c07b" text-anchor="start" xml:space="preserve">source text</text>
+<text x="60" y="520" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#5d6579" text-anchor="start" letter-spacing="2" xml:space="preserve">FRONT END  ·  interpreter thread</text>
+<g filter="url(#shadow)">
+<rect x="60" y="534" width="420" height="252" rx="14" fill="#1b2130" stroke="#56b6c266" stroke-width="1.5"/>
+</g>
+<rect x="60" y="534" width="420" height="5" rx="2.5" fill="#56b6c2"/>
+<text x="82" y="568" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#56b6c2" text-anchor="start" xml:space="preserve">Lexer</text>
+<text x="458" y="568" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/lexer/</text>
+<line x1="82" y1="584" x2="458" y2="584" stroke="#2c3447"/>
+<text x="82.0" y="608" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Lexer::new(source)</text>
+<text x="82.0" y="629" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">tokenize() → Vec&lt;Token&gt;</text>
+<text x="98.8" y="650" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">skip_whitespace</text>
+<text x="98.8" y="671" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">scan_token</text>
+<text x="115.6" y="692" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">string · number · identifier</text>
+<text x="115.6" y="713" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">TokenKind::keyword_from_str</text>
+<text x="98.8" y="734" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">add_token(kind, Span)</text>
+<text x="98.8" y="755" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">make_error → DoniError</text>
+<g filter="url(#shadow)">
+<rect x="570" y="534" width="490" height="336" rx="14" fill="#1b2130" stroke="#56b6c266" stroke-width="1.5"/>
+</g>
+<rect x="570" y="534" width="490" height="5" rx="2.5" fill="#56b6c2"/>
+<text x="592" y="568" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#56b6c2" text-anchor="start" xml:space="preserve">Parser</text>
+<text x="1038" y="568" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/parser/</text>
+<line x1="592" y1="584" x2="1038" y2="584" stroke="#2c3447"/>
+<text x="592.0" y="608" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Parser::new(tokens)</text>
+<text x="592.0" y="629" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">parse() → Program</text>
+<text x="608.8" y="650" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">uses, constructor, meta, realtime</text>
+<text x="608.8" y="671" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">parse_use</text>
+<text x="608.8" y="692" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">parse_block(kind)</text>
+<text x="625.6" y="713" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">parse_statement</text>
+<text x="642.4" y="734" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">parse_var_decl · parse_generic_var_decl</text>
+<text x="642.4" y="755" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">parse_println · parse_for_loop</text>
+<text x="642.4" y="776" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">parse_expr_statement → parse_expr</text>
+<text x="659.2" y="797" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">parse_primary · parse_dot_access</text>
+<text x="659.2" y="818" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">parse_load_call · parse_function_call</text>
+<text x="608.8" y="839" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">suggest_identifier  # levenshtein</text>
+<g filter="url(#shadow)">
+<rect x="1130" y="534" width="510" height="462" rx="14" fill="#1b2130" stroke="#56b6c266" stroke-width="1.5"/>
+</g>
+<rect x="1130" y="534" width="510" height="5" rx="2.5" fill="#56b6c2"/>
+<text x="1152" y="568" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#56b6c2" text-anchor="start" xml:space="preserve">Interpreter</text>
+<text x="1618" y="568" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/interpreter/</text>
+<line x1="1152" y1="584" x2="1618" y2="584" stroke="#2c3447"/>
+<text x="1152.0" y="608" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Interpreter::new(sink)</text>
+<text x="1152.0" y="629" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">run(&amp;program)</text>
+<text x="1168.8" y="650" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_use → resolve_use</text>
+<text x="1168.8" y="671" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_block  # constructor → meta → realtime, once</text>
+<text x="1185.6" y="692" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_statement</text>
+<text x="1202.4" y="713" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_var_decl → env.define</text>
+<text x="1202.4" y="734" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_println  → output.lines</text>
+<text x="1202.4" y="755" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_for_loop → push_scope · pop_scope</text>
+<text x="1202.4" y="776" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_expr</text>
+<text x="1219.2" y="797" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_function_call</text>
+<text x="1236.0" y="818" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_load → SampleLoader::load</text>
+<text x="1236.0" y="839" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_play_fn → sink.send(Play)</text>
+<text x="1236.0" y="860" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">stdlib::call_stdlib</text>
+<text x="1219.2" y="881" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_method_call</text>
+<text x="1236.0" y="902" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">play · stop · gain → sink.send</text>
+<text x="1236.0" y="923" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">bpm · key · peak · rms → analysis</text>
+<text x="1236.0" y="944" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">reverb · delay  # checked, no effect yet</text>
+<text x="1219.2" y="965" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">eval_member_access · eval_error_propagate</text>
+<line x1="486" y1="644" x2="564" y2="644" stroke="#56b6c2" stroke-width="2" marker-end="url(#a56b6c2)"/>
+<text x="525" y="632" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#56b6c2" text-anchor="middle" xml:space="preserve">Vec&lt;Token&gt;</text>
+<line x1="1066" y1="644" x2="1124" y2="644" stroke="#56b6c2" stroke-width="2" marker-end="url(#a56b6c2)"/>
+<text x="1095" y="632" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#56b6c2" text-anchor="middle" xml:space="preserve">Program</text>
+<text x="60" y="1062" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#5d6579" text-anchor="start" letter-spacing="2" xml:space="preserve">SERVICES USED BY THE INTERPRETER</text>
+<line x1="1385" y1="1004" x2="1385" y2="1068" stroke="#56b6c2" stroke-width="2" marker-end="url(#a56b6c2)"/>
+<g filter="url(#shadow)">
+<rect x="60" y="1076" width="298" height="210" rx="14" fill="#1b2130" stroke="#e5c07b66" stroke-width="1.5"/>
+</g>
+<rect x="60" y="1076" width="298" height="5" rx="2.5" fill="#e5c07b"/>
+<text x="82" y="1110" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#e5c07b" text-anchor="start" xml:space="preserve">Samples</text>
+<text x="336" y="1110" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/sample/</text>
+<line x1="82" y1="1126" x2="336" y2="1126" stroke="#2c3447"/>
+<text x="82.0" y="1150" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">SampleLoader::load(path)</text>
+<text x="98.8" y="1171" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">decode_all  # symphonia</text>
+<text x="98.8" y="1192" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">make_decoder</text>
+<text x="98.8" y="1213" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">decode_interleaved</text>
+<text x="82.0" y="1234" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">→ Sample { data: Vec&lt;f32&gt;,</text>
+<text x="115.6" y="1255" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">sample_rate, channels }</text>
+<g filter="url(#shadow)">
+<rect x="380" y="1076" width="298" height="210" rx="14" fill="#1b2130" stroke="#e5c07b66" stroke-width="1.5"/>
+</g>
+<rect x="380" y="1076" width="298" height="5" rx="2.5" fill="#e5c07b"/>
+<text x="402" y="1110" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#e5c07b" text-anchor="start" xml:space="preserve">Analysis</text>
+<text x="656" y="1110" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/analysis/</text>
+<line x1="402" y1="1126" x2="656" y2="1126" stroke="#2c3447"/>
+<text x="402.0" y="1150" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">analyze(sample) → SampleInfo</text>
+<text x="418.8" y="1171" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">to_mono</text>
+<text x="418.8" y="1192" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">detect_bpm</text>
+<text x="418.8" y="1213" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">detect_key → KeyResult</text>
+<text x="402.0" y="1234" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">bpm() and key() methods</text>
+<text x="402.0" y="1255" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">still use placeholders (#73)</text>
+<g filter="url(#shadow)">
+<rect x="700" y="1076" width="298" height="189" rx="14" fill="#1b2130" stroke="#e5c07b66" stroke-width="1.5"/>
+</g>
+<rect x="700" y="1076" width="298" height="5" rx="2.5" fill="#e5c07b"/>
+<text x="722" y="1110" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#e5c07b" text-anchor="start" xml:space="preserve">Stdlib</text>
+<text x="976" y="1110" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/stdlib/</text>
+<line x1="722" y1="1126" x2="976" y2="1126" stroke="#2c3447"/>
+<text x="722.0" y="1150" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">call_stdlib(name, args)</text>
+<text x="738.8" y="1171" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">math::call</text>
+<text x="755.6" y="1192" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">abs floor clamp db_to_linear</text>
+<text x="738.8" y="1213" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">io::call</text>
+<text x="755.6" y="1234" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">info plugin_list plugin_path</text>
+<g filter="url(#shadow)">
+<rect x="1020" y="1076" width="298" height="189" rx="14" fill="#1b2130" stroke="#5d657966" stroke-width="1.5"/>
+</g>
+<rect x="1020" y="1076" width="298" height="5" rx="2.5" fill="#5d6579"/>
+<text x="1042" y="1110" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#5d6579" text-anchor="start" xml:space="preserve">Effects</text>
+<text x="1296" y="1110" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/effects/</text>
+<line x1="1042" y1="1126" x2="1296" y2="1126" stroke="#2c3447"/>
+<text x="1042.0" y="1150" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">trait Effect</text>
+<text x="1058.8" y="1171" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">GainEffect · DelayEffect</text>
+<text x="1058.8" y="1192" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">ReverbEffect · EqEffect</text>
+<text x="1042.0" y="1213" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">PluginLoader  # C++, removed by #70</text>
+<text x="1042.0" y="1234" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">not wired to the mixer yet</text>
+<g filter="url(#shadow)">
+<rect x="1340" y="1076" width="298" height="210" rx="14" fill="#1b2130" stroke="#e5c07b66" stroke-width="1.5"/>
+</g>
+<rect x="1340" y="1076" width="298" height="5" rx="2.5" fill="#e5c07b"/>
+<text x="1362" y="1110" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#e5c07b" text-anchor="start" xml:space="preserve">Errors</text>
+<text x="1616" y="1110" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/error/</text>
+<line x1="1362" y1="1126" x2="1616" y2="1126" stroke="#2c3447"/>
+<text x="1362.0" y="1150" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">DoniError</text>
+<text x="1378.8" y="1171" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">kind · code · location</text>
+<text x="1378.8" y="1192" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">with_location</text>
+<text x="1378.8" y="1213" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">with_suggestion</text>
+<text x="1362.0" y="1234" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">returned by every stage,</text>
+<text x="1362.0" y="1255" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">never a panic</text>
+<text x="60" y="1362" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#5d6579" text-anchor="start" letter-spacing="2" xml:space="preserve">COMMAND SINK  ·  where audio commands go</text>
+<line x1="850" y1="1294" x2="850" y2="1368" stroke="#c678dd" stroke-width="2" marker-end="url(#ac678dd)"/>
+<text x="862" y="1336.0" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#c678dd" text-anchor="start" xml:space="preserve">sink.send(AudioCommand)</text>
+<g filter="url(#shadow)">
+<rect x="60" y="1376" width="380" height="168" rx="14" fill="#1b2130" stroke="#c678dd66" stroke-width="1.5"/>
+</g>
+<rect x="60" y="1376" width="380" height="5" rx="2.5" fill="#c678dd"/>
+<text x="82" y="1410" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#c678dd" text-anchor="start" xml:space="preserve">VecSink</text>
+<text x="418" y="1410" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/interpreter/eval.rs</text>
+<line x1="82" y1="1426" x2="418" y2="1426" stroke="#2c3447"/>
+<text x="82.0" y="1450" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">trait CommandSink { send(AudioCommand) }</text>
+<text x="82.0" y="1471" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">VecSink { commands: Vec&lt;AudioCommand&gt; }</text>
+<text x="82.0" y="1492" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">keeps commands in memory, no sound</text>
+<text x="82.0" y="1513" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">used by tests and DoniRuntime</text>
+<g filter="url(#shadow)">
+<rect x="465" y="1376" width="400" height="210" rx="14" fill="#1b2130" stroke="#c678dd66" stroke-width="1.5"/>
+</g>
+<rect x="465" y="1376" width="400" height="5" rx="2.5" fill="#c678dd"/>
+<text x="487" y="1410" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#c678dd" text-anchor="start" xml:space="preserve">AudioCommand</text>
+<text x="843" y="1410" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/audio/command.rs</text>
+<line x1="487" y1="1426" x2="843" y2="1426" stroke="#2c3447"/>
+<text x="487.0" y="1450" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Play { sample_id, data: Arc&lt;Vec&lt;f32&gt;&gt;,</text>
+<text x="545.8" y="1471" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">sample_rate, channels }</text>
+<text x="487.0" y="1492" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Stop { sample_id } · StopAll</text>
+<text x="487.0" y="1513" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">SetVolume { sample_id, volume }</text>
+<text x="487.0" y="1534" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">SetMasterVolume { volume }</text>
+<text x="487.0" y="1555" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Shutdown</text>
+<g filter="url(#shadow)">
+<rect x="890" y="1376" width="750" height="231" rx="14" fill="#1b2130" stroke="#c678dd66" stroke-width="1.5"/>
+</g>
+<rect x="890" y="1376" width="750" height="5" rx="2.5" fill="#c678dd"/>
+<text x="912" y="1410" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#c678dd" text-anchor="start" xml:space="preserve">PlaybackSink</text>
+<text x="1618" y="1410" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/runtime/playback.rs</text>
+<line x1="912" y1="1426" x2="1618" y2="1426" stroke="#2c3447"/>
+<text x="912.0" y="1450" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">from_env()  # DONI_NO_AUDIO=1 → disabled, commands dropped</text>
+<text x="912.0" y="1471" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">send(command)</text>
+<text x="928.8" y="1492" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">open()  # first command only</text>
+<text x="945.6" y="1513" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">open_device → AudioEngine::new() · engine.start()</text>
+<text x="928.8" y="1534" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">engine.send(command)</text>
+<text x="928.8" y="1555" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">no device: keep device_error, keep running</text>
+<text x="912.0" y="1576" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">wait_until_finished → engine.wait_until_idle(20 ms)</text>
+<text x="60" y="1683" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#5d6579" text-anchor="start" letter-spacing="2" xml:space="preserve">AUDIO  ·  three threads, no lock between them</text>
+<path d="M 1100 1613 L 1100 1652 L 500 1652 L 500 1689" fill="none" stroke="#c678dd" stroke-width="2" marker-end="url(#ac678dd)"/>
+<text x="800" y="1644" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#c678dd" text-anchor="middle" xml:space="preserve">open_device · engine.send</text>
+<g filter="url(#shadow)">
+<rect x="60" y="1697" width="500" height="273" rx="14" fill="#1b2130" stroke="#61afef66" stroke-width="1.5"/>
+</g>
+<rect x="60" y="1697" width="500" height="5" rx="2.5" fill="#61afef"/>
+<text x="82" y="1731" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#61afef" text-anchor="start" xml:space="preserve">AudioEngine</text>
+<text x="538" y="1731" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/audio/engine.rs · interpreter thread</text>
+<line x1="82" y1="1747" x2="538" y2="1747" stroke="#2c3447"/>
+<text x="82.0" y="1771" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">new()</text>
+<text x="98.8" y="1792" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">RingBuffer::new(1024)  # rtrb</text>
+<text x="98.8" y="1813" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">HandOff::new(AudioState { consumer, mixer })</text>
+<text x="82.0" y="1834" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">send(cmd) → producer.push(cmd)</text>
+<text x="82.0" y="1855" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">start() → start_with(CpalBackend, POLL_INTERVAL)</text>
+<text x="98.8" y="1876" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">DeviceThread::spawn(backend, renderer)</text>
+<text x="82.0" y="1897" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">is_idle()  # reads PlaybackStatus atomics</text>
+<text x="82.0" y="1918" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">wait_until_idle(poll)</text>
+<text x="82.0" y="1939" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">stop()</text>
+<g filter="url(#shadow)">
+<rect x="600" y="1697" width="470" height="252" rx="14" fill="#1b2130" stroke="#c678dd66" stroke-width="1.5"/>
+</g>
+<rect x="600" y="1697" width="470" height="5" rx="2.5" fill="#c678dd"/>
+<text x="622" y="1731" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#c678dd" text-anchor="start" xml:space="preserve">Device thread</text>
+<text x="1048" y="1731" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/audio/device.rs</text>
+<line x1="622" y1="1747" x2="1048" y2="1747" stroke="#2c3447"/>
+<text x="622.0" y="1771" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">DeviceThread::spawn</text>
+<text x="638.8" y="1792" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">follow_default(backend, renderer)  # loop</text>
+<text x="655.6" y="1813" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">open(backend, renderer)</text>
+<text x="672.4" y="1834" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">backend.default_output()</text>
+<text x="672.4" y="1855" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">renderer.set_output_rate(rate)</text>
+<text x="672.4" y="1876" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">backend.start(renderer)  # cpal stream</text>
+<text x="655.6" y="1897" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">default_name · needs_reopen</text>
+<text x="655.6" y="1918" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">default device changed → reopen</text>
+<g filter="url(#shadow)">
+<rect x="1120" y="1697" width="520" height="294" rx="14" fill="#1b2130" stroke="#e06c7566" stroke-width="1.5"/>
+</g>
+<rect x="1120" y="1697" width="520" height="5" rx="2.5" fill="#e06c75"/>
+<text x="1142" y="1731" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#e06c75" text-anchor="start" xml:space="preserve">Audio callback</text>
+<text x="1618" y="1731" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#5d6579" text-anchor="end" xml:space="preserve">src/audio/engine.rs · cpal thread</text>
+<line x1="1142" y1="1747" x2="1618" y2="1747" stroke="#2c3447"/>
+<text x="1142.0" y="1771" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">Renderer::render(data, channels)</text>
+<text x="1158.8" y="1792" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">HandOff::take → AudioState</text>
+<text x="1158.8" y="1813" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">consumer.pop()  # every pending command</text>
+<text x="1175.6" y="1834" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">MixerState::process_command</text>
+<text x="1158.8" y="1855" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">MixerState::mix_into(data)</text>
+<text x="1175.6" y="1876" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">resample · volume · clamp</text>
+<text x="1158.8" y="1897" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">status.active · status.processed  # atomics</text>
+<text x="1158.8" y="1918" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e6e9ef" text-anchor="start" xml:space="preserve">HandOff::put</text>
+<text x="1142.0" y="1939" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">fills the cpal buffer → speakers</text>
+<text x="1142.0" y="1960" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start" xml:space="preserve">no allocation, no lock, no I/O</text>
+<line x1="566" y1="1792" x2="594" y2="1792" stroke="#c678dd" stroke-width="2" marker-end="url(#ac678dd)"/>
+<line x1="1076" y1="1837" x2="1114" y2="1837" stroke="#c678dd" stroke-width="2" marker-end="url(#ac678dd)"/>
+<path d="M 310 1976 L 310 2031 L 1380 2031 L 1380 1999" fill="none" stroke="#e5c07b" stroke-width="2" marker-end="url(#ae5c07b)"/>
+<text x="845" y="2021" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#e5c07b" text-anchor="middle" xml:space="preserve">AudioCommand through rtrb (capacity 1024, lock-free)</text>
+<path d="M 1500 1997 L 1500 2071 L 200 2071 L 200 1978" fill="none" stroke="#e06c75" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ae06c75)"/>
+<text x="845" y="2093" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#e06c75" text-anchor="middle" xml:space="preserve">PlaybackStatus: active and processed counts (atomics), read by is_idle</text>
+<circle cx="66" cy="2167" r="6" fill="#61afef"/>
+<text x="80" y="2172" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="500" fill="#8b93a7" text-anchor="start" xml:space="preserve">interpreter / main thread</text>
+<circle cx="331" cy="2167" r="6" fill="#56b6c2"/>
+<text x="345" y="2172" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="500" fill="#8b93a7" text-anchor="start" xml:space="preserve">front end</text>
+<circle cx="596" cy="2167" r="6" fill="#e5c07b"/>
+<text x="610" y="2172" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="500" fill="#8b93a7" text-anchor="start" xml:space="preserve">services</text>
+<circle cx="861" cy="2167" r="6" fill="#c678dd"/>
+<text x="875" y="2172" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="500" fill="#8b93a7" text-anchor="start" xml:space="preserve">sinks and device thread</text>
+<circle cx="1126" cy="2167" r="6" fill="#e06c75"/>
+<text x="1140" y="2172" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="500" fill="#8b93a7" text-anchor="start" xml:space="preserve">audio callback</text>
+<circle cx="1391" cy="2167" r="6" fill="#98c379"/>
+<text x="1405" y="2172" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="500" fill="#8b93a7" text-anchor="start" xml:space="preserve">LSP (tokio)</text>
+</svg>
