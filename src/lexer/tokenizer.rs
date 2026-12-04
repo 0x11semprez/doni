@@ -677,6 +677,13 @@ mod tests {
             "for",
             "const",
             "auto",
+            "if",
+            "el",
+            "e",
+            "switch",
+            "case",
+            "default",
+            "while",
         ] {
             let tokens = Lexer::new(word).tokenize().unwrap();
             assert_ne!(tokens[0].kind, TokenKind::Identifier, "{word}");

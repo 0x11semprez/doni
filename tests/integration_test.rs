@@ -68,3 +68,29 @@ fn load_and_analyze_silence() {
     assert!(info.rms_level.abs() < f32::EPSILON);
     assert!((info.duration_secs - 1.0).abs() < 0.01);
 }
+
+/// A loop over one second of 44.1 kHz sine must finish within that second.
+/// Only meaningful with optimizations: run with `cargo test --release`.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timing is only checked in release")]
+fn loop_over_one_second_of_sine_is_realtime() {
+    use doni::interpreter::{Interpreter, VecSink};
+    use doni::lexer::Lexer;
+    use doni::parser::parse::Parser;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sine.wav");
+    create_test_wav(&path, 44100, 1, 1.0);
+    let source = format!(
+        "meta {{\n    sound s = load(\"{}\");\n    vector<double> xs = s.arraySamples();\n    double sum = 0;\n    for (const auto& x : xs) {{\n        sum += x;\n    }}\n    for (int i = 0; i < xs.size();) {{\n        sum += xs[i];\n    }}\n    println << sum;\n}}\n",
+        path.display().to_string().replace('\\', "/")
+    );
+    let tokens = Lexer::new(&source).tokenize().unwrap();
+    let program = Parser::new(tokens).parse().unwrap();
+    let mut interp = Interpreter::new(VecSink::default());
+    let start = std::time::Instant::now();
+    interp.run(&program).unwrap();
+    let elapsed = start.elapsed();
+    assert_eq!(interp.output().lines.len(), 1);
+    assert!(elapsed.as_secs_f64() < 1.0, "took {elapsed:?}");
+}

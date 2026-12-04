@@ -10,6 +10,9 @@ use crate::parser::expr;
 #[path = "decl.rs"]
 mod decl;
 
+#[path = "control.rs"]
+mod control;
+
 #[derive(Debug)]
 pub struct Parser {
     tokens: Vec<Token>,
@@ -157,7 +160,14 @@ impl Parser {
                 }
                 Ok(Statement::Return(span))
             }
+            TokenKind::For if self.is_c_for() => self.parse_c_for(),
             TokenKind::For => self.parse_for_loop(),
+            TokenKind::If => self.parse_if(),
+            TokenKind::Switch => self.parse_switch(),
+            TokenKind::While => self.parse_while(),
+            TokenKind::El | TokenKind::E | TokenKind::Case | TokenKind::Default => {
+                Err(self.stray_keyword_error())
+            }
             TokenKind::Identifier
                 if self.peek_lexeme() == "println" || self.peek_lexeme() == "print" =>
             {
@@ -674,6 +684,8 @@ impl Parser {
     fn expect_identifier(&mut self) -> Result<String, DoniError> {
         if self.check(&TokenKind::Identifier) || self.check(&TokenKind::Std) {
             Ok(self.advance().lexeme.clone())
+        } else if let Some(err) = self.reserved_word_error() {
+            Err(err)
         } else {
             let token = &self.tokens[self.current];
             let mut err = Self::error_at(

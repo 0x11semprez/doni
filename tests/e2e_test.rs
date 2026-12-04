@@ -603,3 +603,123 @@ fn lsp_binary_answers_initialize_and_exits_on_eof() {
         .success()
         .stdout(predicate::str::contains("completionProvider"));
 }
+
+// --- Control flow (#62) ---
+
+#[test]
+fn if_el_e_runs_one_branch() {
+    let code = "meta {\n    if (0) {\n        println << \"if\";\n    } el (2) {\n        println << \"el\";\n    } e {\n        println << \"e\";\n    }\n}\n";
+    doni()
+        .env("DONI_NO_AUDIO", "1")
+        .args(["-e", code])
+        .assert()
+        .success()
+        .stdout("el\n");
+}
+
+#[test]
+fn switch_runs_matching_case_only() {
+    let file = temp_doni(
+        "meta {\r\n    switch (8) {\r\n        case 4:\r\n        case 8:\r\n            println << \"short loop\";\r\n        case 16:\r\n            println << \"long loop\";\r\n        default:\r\n            println << \"free length\";\r\n    }\r\n    while (0) {\r\n        println << \"never\";\r\n    }\r\n}\r\n",
+    );
+    doni()
+        .env("DONI_NO_AUDIO", "1")
+        .arg(file.path())
+        .assert()
+        .success()
+        .stdout("short loop\n");
+}
+
+#[test]
+fn reserved_word_as_name_fails() {
+    doni()
+        .env("DONI_NO_AUDIO", "1")
+        .args(["-e", "meta { sound e = load(\"a.wav\"); }"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("'e' is a reserved word"));
+}
+
+#[test]
+fn range_for_index_and_size_over_generated_wav() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("callmé.wav");
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 8000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+    for v in [0_i16, 16384, 0] {
+        writer.write_sample(v).unwrap();
+    }
+    writer.finalize().unwrap();
+
+    let code = format!(
+        "constructor {{\n    sound callme = load(\"{}\");\n    vector<double> samplesArray = callme.arraySamples();\n}}\nmeta {{\n    println << samplesArray.size();\n    for (const auto& sample : samplesArray) {{\n        println << sample.index() << \" \" << sample;\n    }}\n}}\n",
+        path.display().to_string().replace('\\', "/")
+    );
+    doni()
+        .env("DONI_NO_AUDIO", "1")
+        .args(["-e", &code])
+        .assert()
+        .success()
+        .stdout("3\n0 0\n1 0.5\n2 0\n");
+}
+
+/// Wrap an example in `meta { }`: top-level code comes with #63.
+fn example_in_meta(name: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .join(name);
+    format!("meta {{\n{}\n}}\n", std::fs::read_to_string(path).unwrap())
+}
+
+#[test]
+fn ifelse_example_runs() {
+    let file = temp_doni(&example_in_meta("ifelse.doni"));
+    doni()
+        .env("DONI_NO_AUDIO", "1")
+        .arg(file.path())
+        .assert()
+        .success()
+        .stdout("fast\nfast\nhouse\nshort loop\n");
+}
+
+#[test]
+fn loop_example_runs_on_generated_callme() {
+    let dir = tempfile::tempdir().unwrap();
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 8000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(dir.path().join("callme.wav"), spec).unwrap();
+    for v in [0_i16, 16384, -8192] {
+        writer.write_sample(v).unwrap();
+    }
+    writer.finalize().unwrap();
+    std::fs::write(dir.path().join("loop.doni"), example_in_meta("loop.doni")).unwrap();
+
+    let out = doni()
+        .env("DONI_NO_AUDIO", "1")
+        .current_dir(dir.path())
+        .arg("loop.doni")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let lines: Vec<&str> = std::str::from_utf8(&out).unwrap().lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "0", "1", "2", // .index()
+            "0", "0.5", "-0.25", // range-based for
+            "0", "0.5", "-0.25", // C-style for, implicit i++
+            "-0.25", "0.5", "0", // while, backwards
+        ]
+    );
+}
