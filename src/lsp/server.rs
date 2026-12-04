@@ -337,7 +337,7 @@ mod tests {
 
     #[test]
     fn formatting_skips_unlexable_source() {
-        assert!(formatting_edits("meta { 1 - 2 }").is_none());
+        assert!(formatting_edits("meta { 1 @ 2 }").is_none());
     }
 
     #[test]
@@ -513,7 +513,7 @@ mod tests {
         .await;
         h.notify(
             "textDocument/didSave",
-            json!({ "textDocument": { "uri": URI }, "text": "meta { 1 - 2 }" }),
+            json!({ "textDocument": { "uri": URI }, "text": "meta { 1 @ 2 }" }),
         )
         .await;
         h.notify(

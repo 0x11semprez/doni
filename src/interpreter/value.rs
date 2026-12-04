@@ -23,6 +23,8 @@ pub enum Value {
     String(String),
     /// Unit/void — returned from statements with no value.
     Void,
+    /// Boolean, produced by comparisons and logic operators.
+    Bool(bool),
 }
 
 impl Value {
@@ -35,6 +37,7 @@ impl Value {
             Self::Float(_) => "Float",
             Self::String(_) => "String",
             Self::Void => "Void",
+            Self::Bool(_) => "Bool",
         }
     }
 
@@ -58,6 +61,7 @@ impl fmt::Display for Value {
             Self::Float(v) => write!(f, "{v}"),
             Self::String(s) => write!(f, "{s}"),
             Self::Void => write!(f, "void"),
+            Self::Bool(b) => write!(f, "{b}"),
         }
     }
 }
@@ -165,6 +169,12 @@ mod tests {
             name: "x".to_string(),
         };
         assert_eq!(val.type_name(), "Sound");
+    }
+
+    #[test]
+    fn bool_value() {
+        assert_eq!(Value::Bool(true).type_name(), "Bool");
+        assert_eq!(Value::Bool(false).to_string(), "false");
     }
 
     #[test]

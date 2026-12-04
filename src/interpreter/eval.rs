@@ -2,8 +2,10 @@ use crate::analysis;
 use crate::audio::AudioCommand;
 use crate::error::{DoniError, ErrorKind, SourceLocation};
 use crate::interpreter::environment::Environment;
+use crate::interpreter::ops;
 use crate::interpreter::value::Value;
 use crate::lexer::Span;
+use crate::parser::ast::{AssignExpr, BinaryExpr, BinaryOp, IncDecExpr};
 use crate::parser::ast::{
     Block, Expr, ForLoop, FunctionCall, MemberAccess, MethodCall, PrintLn, Program, Statement,
     TypeName, UseDecl, VarDecl,
@@ -242,6 +244,87 @@ impl<S: CommandSink> Interpreter<S> {
             Expr::MethodCall(call) => self.eval_method_call(call),
             Expr::MemberAccess(access) => self.eval_member_access(access),
             Expr::ErrorPropagate(inner, span) => self.eval_error_propagate(inner, span),
+            Expr::Binary(binary) => self.eval_binary(binary),
+            Expr::Unary(unary) => {
+                let operand = self.eval_expr(&unary.operand)?;
+                ops::unary(unary.op, &operand, &unary.span)
+            }
+            Expr::Assign(assign) => self.eval_assign(assign),
+            Expr::Index(index) => {
+                let object = self.eval_expr(&index.object)?;
+                let position = self.eval_expr(&index.index)?;
+                ops::index(&object, &position, &index.span)
+            }
+            Expr::IncDec(inc_dec) => self.eval_inc_dec(inc_dec),
+            Expr::List(items, _) => {
+                let items = items
+                    .iter()
+                    .map(|item| self.eval_expr(item))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(Value::Set {
+                    name: "list".to_string(),
+                    items,
+                })
+            }
+        }
+    }
+
+    // --- Operators ---
+
+    fn eval_binary(&mut self, binary: &BinaryExpr) -> Result<Value, DoniError> {
+        let left = self.eval_expr(&binary.left)?;
+        if let Some(result) = ops::short_circuit(binary.op, &left, &binary.span)? {
+            return Ok(result);
+        }
+        let right = self.eval_expr(&binary.right)?;
+        ops::binary(binary.op, &left, &right, &binary.span)
+    }
+
+    fn eval_assign(&mut self, assign: &AssignExpr) -> Result<Value, DoniError> {
+        let mut value = self.eval_expr(&assign.value)?;
+        if let Some(op) = assign.op {
+            let current = self.eval_expr(&assign.target)?;
+            value = ops::binary(op, &current, &value, &assign.span)?;
+        }
+        self.store(&assign.target, value.clone(), &assign.span)?;
+        Ok(value)
+    }
+
+    fn eval_inc_dec(&mut self, inc_dec: &IncDecExpr) -> Result<Value, DoniError> {
+        let old = self.eval_expr(&inc_dec.target)?;
+        let op = if inc_dec.increment {
+            BinaryOp::Add
+        } else {
+            BinaryOp::Sub
+        };
+        let new = ops::binary(op, &old, &Value::Int(1), &inc_dec.span)?;
+        self.store(&inc_dec.target, new, &inc_dec.span)?;
+        Ok(old)
+    }
+
+    /// Write `value` into a variable or one element of it.
+    fn store(&mut self, target: &Expr, value: Value, span: &Span) -> Result<(), DoniError> {
+        match target {
+            Expr::Identifier(name, name_span) => {
+                let slot = self
+                    .env
+                    .get_mut(name)
+                    .map_err(|e| e.with_location(span_to_location(name_span)))?;
+                *slot = value;
+                Ok(())
+            }
+            Expr::Index(index) => {
+                let Expr::Identifier(name, name_span) = index.object.as_ref() else {
+                    return Err(runtime_error(span, "cannot assign to this expression"));
+                };
+                let position = self.eval_expr(&index.index)?;
+                let object = self
+                    .env
+                    .get_mut(name)
+                    .map_err(|e| e.with_location(span_to_location(name_span)))?;
+                ops::set_index(object, &position, value, &index.span)
+            }
+            _ => Err(runtime_error(span, "cannot assign to this expression")),
         }
     }
 

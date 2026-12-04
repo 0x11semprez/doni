@@ -68,6 +68,17 @@ impl Environment {
         })
     }
 
+    /// Mutable access to an existing variable, searching from innermost scope outward.
+    pub fn get_mut(&mut self, name: &str) -> Result<&mut Value, DoniError> {
+        self.scopes
+            .iter_mut()
+            .rev()
+            .find_map(|scope| scope.get_mut(name))
+            .ok_or_else(|| {
+                DoniError::new(ErrorKind::Runtime, format!("undefined variable '{name}'"))
+            })
+    }
+
     /// Number of active scopes (including global).
     #[cfg(test)]
     pub fn depth(&self) -> usize {
@@ -231,5 +242,16 @@ mod tests {
         let mut env = Environment { scopes: Vec::new() };
         env.define("x".to_string(), Value::Int(1));
         assert!(env.scopes.is_empty());
+    }
+
+    #[test]
+    fn get_mut_updates_nearest_scope() {
+        let mut env = Environment::new();
+        env.define("x".to_string(), Value::Int(1));
+        env.push_scope();
+        *env.get_mut("x").unwrap() = Value::Int(2);
+        env.pop_scope().unwrap();
+        assert!(matches!(env.get("x").unwrap(), Value::Int(2)));
+        assert!(env.get_mut("missing").is_err());
     }
 }

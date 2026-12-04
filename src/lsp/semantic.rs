@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn unlexable_source_has_no_tokens() {
-        assert_eq!(tokens("meta { 1 - 2 }").len(), 0);
+        assert_eq!(tokens("meta { 1 @ 2 }").len(), 0);
     }
 
     #[test]
