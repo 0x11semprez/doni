@@ -102,7 +102,7 @@ impl Parser {
         }))
     }
 
-    fn parse_decl_type(&mut self) -> Result<DeclType, DoniError> {
+    pub(super) fn parse_decl_type(&mut self) -> Result<DeclType, DoniError> {
         let span = self.current_span();
         if !self.check(&TokenKind::Identifier) {
             return Err(self.error("expected type name").with_code(ErrorCode::E002));
