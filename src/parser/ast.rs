@@ -36,6 +36,7 @@ pub enum Statement {
     Return(Span),
     PrintLn(PrintLn),
     ForLoop(ForLoop),
+    TypedDecl(TypedDecl),
 }
 
 #[derive(Debug, Clone)]
@@ -182,4 +183,31 @@ pub struct IncDecExpr {
     pub target: Box<Expr>,
     pub increment: bool,
     pub span: Span,
+}
+
+/// Declaration with a primitive or container type, `auto`, `const` or `&`.
+#[derive(Debug, Clone)]
+pub struct TypedDecl {
+    pub ty: DeclType,
+    pub is_const: bool,
+    pub is_ref: bool,
+    pub name: String,
+    pub initializer: Option<Expr>,
+    pub span: Span,
+}
+
+/// Declared type of a typed variable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeclType {
+    Auto,
+    Int,
+    Float,
+    Double,
+    LLInt,
+    LLFloat,
+    String,
+    StringView,
+    Vector(Box<Self>),
+    RingBuffer(Box<Self>, usize),
+    Buffer(Box<Self>, usize),
 }

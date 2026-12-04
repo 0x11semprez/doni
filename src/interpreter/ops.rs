@@ -631,7 +631,7 @@ mod tests {
 
     #[test]
     fn variable_assignment() {
-        let out = run("vector<int> xs = {1};\n\
+        let out = run("int xs = 1;\n\
              xs = 2;\n\
              xs *= 3;\n\
              xs /= 2;\n\

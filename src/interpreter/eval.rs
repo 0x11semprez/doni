@@ -16,6 +16,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[path = "typed.rs"]
+mod typed;
+
 /// Global sample ID counter. Each loaded sound gets a unique ID for the audio engine.
 static NEXT_SAMPLE_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -188,6 +191,7 @@ impl<S: CommandSink> Interpreter<S> {
             Statement::Return(_) => Ok(Value::Void),
             Statement::PrintLn(println) => self.eval_println(println),
             Statement::ForLoop(for_loop) => self.eval_for_loop(for_loop),
+            Statement::TypedDecl(decl) => self.eval_typed_decl(decl),
         }
     }
 
@@ -306,10 +310,8 @@ impl<S: CommandSink> Interpreter<S> {
     fn store(&mut self, target: &Expr, value: Value, span: &Span) -> Result<(), DoniError> {
         match target {
             Expr::Identifier(name, name_span) => {
-                let slot = self
-                    .env
-                    .get_mut(name)
-                    .map_err(|e| e.with_location(span_to_location(name_span)))?;
+                let value = self.checked_store(name, name_span, span, value, false)?;
+                let slot = self.env.get_mut(name)?;
                 *slot = value;
                 Ok(())
             }
@@ -317,11 +319,9 @@ impl<S: CommandSink> Interpreter<S> {
                 let Expr::Identifier(name, name_span) = index.object.as_ref() else {
                     return Err(runtime_error(span, "cannot assign to this expression"));
                 };
+                let value = self.checked_store(name, name_span, span, value, true)?;
                 let position = self.eval_expr(&index.index)?;
-                let object = self
-                    .env
-                    .get_mut(name)
-                    .map_err(|e| e.with_location(span_to_location(name_span)))?;
+                let object = self.env.get_mut(name)?;
                 ops::set_index(object, &position, value, &index.span)
             }
             _ => Err(runtime_error(span, "cannot assign to this expression")),
@@ -402,6 +402,9 @@ impl<S: CommandSink> Interpreter<S> {
     }
 
     fn eval_method_call(&mut self, call: &MethodCall) -> Result<Value, DoniError> {
+        if let Some(result) = self.container_method(call) {
+            return result;
+        }
         let object = self.eval_expr(&call.object)?;
 
         match call.method.as_str() {

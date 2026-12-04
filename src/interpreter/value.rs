@@ -1,4 +1,5 @@
 use crate::sample::Sample;
+use std::collections::VecDeque;
 use std::fmt;
 use std::sync::Arc;
 
@@ -25,6 +26,13 @@ pub enum Value {
     Void,
     /// Boolean, produced by comparisons and logic operators.
     Bool(bool),
+    /// Fixed-size circular buffer: a write when full drops the oldest element.
+    RingBuffer {
+        items: VecDeque<Self>,
+        capacity: usize,
+    },
+    /// Fixed-size block: a write past the end is an error.
+    Buffer { items: Vec<Self>, capacity: usize },
 }
 
 impl Value {
@@ -38,6 +46,8 @@ impl Value {
             Self::String(_) => "String",
             Self::Void => "Void",
             Self::Bool(_) => "Bool",
+            Self::RingBuffer { .. } => "RingBuffer",
+            Self::Buffer { .. } => "Buffer",
         }
     }
 
@@ -62,8 +72,24 @@ impl fmt::Display for Value {
             Self::String(s) => write!(f, "{s}"),
             Self::Void => write!(f, "void"),
             Self::Bool(b) => write!(f, "{b}"),
+            Self::RingBuffer { items, .. } => write_items(f, items.iter()),
+            Self::Buffer { items, .. } => write_items(f, items.iter()),
         }
     }
+}
+
+fn write_items<'a>(
+    f: &mut fmt::Formatter<'_>,
+    items: impl Iterator<Item = &'a Value>,
+) -> fmt::Result {
+    write!(f, "[")?;
+    for (i, item) in items.enumerate() {
+        if i > 0 {
+            write!(f, ", ")?;
+        }
+        write!(f, "{item}")?;
+    }
+    write!(f, "]")
 }
 
 #[cfg(test)]
@@ -183,5 +209,21 @@ mod tests {
             name: "beat".to_string(),
         };
         assert_eq!(skit.to_string(), "Skit(beat)");
+    }
+
+    #[test]
+    fn container_type_names_and_display() {
+        let rb = Value::RingBuffer {
+            items: VecDeque::from(vec![Value::Int(1), Value::Int(2)]),
+            capacity: 4,
+        };
+        assert_eq!(rb.type_name(), "RingBuffer");
+        assert_eq!(rb.to_string(), "[1, 2]");
+        let buf = Value::Buffer {
+            items: vec![],
+            capacity: 4,
+        };
+        assert_eq!(buf.type_name(), "Buffer");
+        assert_eq!(buf.to_string(), "[]");
     }
 }

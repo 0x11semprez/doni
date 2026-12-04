@@ -1,5 +1,6 @@
 use crate::error::{DoniError, ErrorKind};
 use crate::interpreter::value::Value;
+use crate::parser::ast::DeclType;
 use std::collections::HashMap;
 
 /// Scoped variable environment for the interpreter.
@@ -9,6 +10,32 @@ use std::collections::HashMap;
 #[derive(Debug)]
 pub struct Environment {
     scopes: Vec<HashMap<String, Value>>,
+    info: Vec<HashMap<String, Info>>,
+}
+
+/// Values of one scope, by name.
+type Scope = HashMap<String, Value>;
+
+/// What a typed declaration adds to a name: its type, `const`, or an alias.
+#[derive(Debug, Clone)]
+enum Info {
+    Typed {
+        ty: Option<DeclType>,
+        is_const: bool,
+    },
+    Alias {
+        scope: usize,
+        name: String,
+        readonly: bool,
+    },
+}
+
+/// Where a name is stored, after following references.
+struct Slot {
+    scope: usize,
+    name: String,
+    ty: Option<DeclType>,
+    writable: bool,
 }
 
 impl Environment {
@@ -16,12 +43,14 @@ impl Environment {
     pub fn new() -> Self {
         Self {
             scopes: vec![HashMap::new()],
+            info: vec![HashMap::new()],
         }
     }
 
     /// Push a new scope (entering a block/for-loop).
     pub fn push_scope(&mut self) {
         self.scopes.push(HashMap::new());
+        self.info.push(HashMap::new());
     }
 
     /// Pop the innermost scope. Returns error if only the global scope remains.
@@ -33,11 +62,15 @@ impl Environment {
             ));
         }
         self.scopes.pop();
+        self.info.pop();
         Ok(())
     }
 
     /// Define a variable in the current (innermost) scope.
     pub fn define(&mut self, name: String, value: Value) {
+        if let Some(info) = self.info.last_mut() {
+            info.remove(&name);
+        }
         if let Some(scope) = self.scopes.last_mut() {
             scope.insert(name, value);
         }
@@ -45,10 +78,10 @@ impl Environment {
 
     /// Look up a variable by name, searching from innermost scope outward.
     pub fn get(&self, name: &str) -> Result<&Value, DoniError> {
-        for scope in self.scopes.iter().rev() {
-            if let Some(value) = scope.get(name) {
-                return Ok(value);
-            }
+        if let Some(slot) = self.locate(name)
+            && let Some(value) = self.scopes.get(slot.scope).and_then(|s| s.get(&slot.name))
+        {
+            return Ok(value);
         }
         Err(DoniError::new(
             ErrorKind::Runtime,
@@ -69,14 +102,90 @@ impl Environment {
     }
 
     /// Mutable access to an existing variable, searching from innermost scope outward.
+    /// References are followed to their target.
     pub fn get_mut(&mut self, name: &str) -> Result<&mut Value, DoniError> {
-        self.scopes
-            .iter_mut()
-            .rev()
-            .find_map(|scope| scope.get_mut(name))
-            .ok_or_else(|| {
-                DoniError::new(ErrorKind::Runtime, format!("undefined variable '{name}'"))
-            })
+        let slot = self.locate(name);
+        slot.and_then(|slot| {
+            self.scopes
+                .get_mut(slot.scope)
+                .and_then(|scope| scope.get_mut(&slot.name))
+        })
+        .ok_or_else(|| DoniError::new(ErrorKind::Runtime, format!("undefined variable '{name}'")))
+    }
+
+    /// Define a typed variable in the current scope.
+    pub fn define_typed(
+        &mut self,
+        name: String,
+        value: Value,
+        ty: Option<DeclType>,
+        is_const: bool,
+    ) {
+        self.define(name.clone(), value);
+        if let Some(info) = self.info.last_mut() {
+            info.insert(name, Info::Typed { ty, is_const });
+        }
+    }
+
+    /// Values and declaration info of the innermost scope.
+    fn top(&mut self) -> Option<(&mut Scope, &mut HashMap<String, Info>)> {
+        self.scopes.last_mut().zip(self.info.last_mut())
+    }
+
+    /// Make `name` a reference to the variable `target` in the current scope.
+    pub fn define_alias(&mut self, name: String, target: &str, readonly: bool) {
+        let (Some(slot), Some((scope, info))) = (self.locate(target), self.top()) else {
+            return;
+        };
+        scope.remove(&name);
+        let alias = Info::Alias {
+            scope: slot.scope,
+            name: slot.name,
+            readonly: readonly || !slot.writable,
+        };
+        info.insert(name, alias);
+    }
+
+    /// Declared type of a variable and whether it can be written,
+    /// after following references.
+    pub fn binding(&self, name: &str) -> Option<(Option<DeclType>, bool)> {
+        self.locate(name).map(|slot| (slot.ty, slot.writable))
+    }
+
+    /// Find where `name` is stored, following a reference to its target.
+    fn locate(&self, name: &str) -> Option<Slot> {
+        for (idx, scope) in self.scopes.iter().enumerate().rev() {
+            let info = self.info.get(idx).and_then(|i| i.get(name));
+            if let Some(Info::Alias {
+                scope,
+                name,
+                readonly,
+            }) = info
+            {
+                let target = self.locate_in(*scope, name)?;
+                return Some(Slot {
+                    writable: target.writable && !readonly,
+                    ..target
+                });
+            }
+            if scope.contains_key(name) {
+                return self.locate_in(idx, name);
+            }
+        }
+        None
+    }
+
+    fn locate_in(&self, scope: usize, name: &str) -> Option<Slot> {
+        let (ty, is_const) = match self.info.get(scope)?.get(name) {
+            Some(Info::Typed { ty, is_const }) => (ty.clone(), *is_const),
+            _ => (None, false),
+        };
+        Some(Slot {
+            scope,
+            name: name.to_string(),
+            ty,
+            writable: !is_const,
+        })
     }
 
     /// Number of active scopes (including global).
@@ -239,7 +348,10 @@ mod tests {
 
     #[test]
     fn define_without_scope_is_ignored() {
-        let mut env = Environment { scopes: Vec::new() };
+        let mut env = Environment {
+            scopes: Vec::new(),
+            info: Vec::new(),
+        };
         env.define("x".to_string(), Value::Int(1));
         assert!(env.scopes.is_empty());
     }
@@ -253,5 +365,68 @@ mod tests {
         env.pop_scope().unwrap();
         assert!(matches!(env.get("x").unwrap(), Value::Int(2)));
         assert!(env.get_mut("missing").is_err());
+    }
+
+    #[test]
+    fn binding_reports_type_and_const() {
+        let mut env = Environment::new();
+        env.define_typed(
+            "f".to_string(),
+            Value::Float(0.0),
+            Some(DeclType::Float),
+            false,
+        );
+        assert_eq!(env.binding("f"), Some((Some(DeclType::Float), true)));
+        env.define_typed("c".to_string(), Value::Int(1), None, true);
+        assert_eq!(env.binding("c"), Some((None, false)));
+        env.define("u".to_string(), Value::Int(1));
+        assert_eq!(env.binding("u"), Some((None, true)));
+        assert_eq!(env.binding("nope"), None);
+    }
+
+    #[test]
+    fn alias_reads_and_writes_target() {
+        let mut env = Environment::new();
+        env.define_typed(
+            "v".to_string(),
+            Value::Float(0.5),
+            Some(DeclType::Float),
+            false,
+        );
+        env.push_scope();
+        env.define_alias("r".to_string(), "v", false);
+        env.define_alias("rr".to_string(), "r", false);
+        *env.get_mut("rr").unwrap() = Value::Int(2);
+        assert!(matches!(env.get("v").unwrap(), Value::Int(2)));
+        assert_eq!(env.binding("r"), Some((Some(DeclType::Float), true)));
+        env.define_alias("ro".to_string(), "v", true);
+        assert_eq!(env.binding("ro"), Some((Some(DeclType::Float), false)));
+        // A plain definition replaces the alias.
+        env.define("r".to_string(), Value::Int(7));
+        assert!(matches!(env.get("r").unwrap(), Value::Int(7)));
+        env.pop_scope().unwrap();
+        assert!(env.get("r").is_err());
+    }
+
+    #[test]
+    fn alias_to_missing_target() {
+        let mut env = Environment::new();
+        env.define_alias("r".to_string(), "missing", false);
+        assert!(env.get("r").is_err());
+        env.define("x".to_string(), Value::Int(1));
+        env.define_alias("x".to_string(), "x", false);
+        assert!(env.get("x").is_err());
+        assert!(env.get_mut("x").is_err());
+    }
+
+    #[test]
+    fn alias_and_typed_without_scope_are_ignored() {
+        let mut env = Environment {
+            scopes: Vec::new(),
+            info: Vec::new(),
+        };
+        env.define_typed("x".to_string(), Value::Int(1), None, false);
+        env.define_alias("y".to_string(), "x", false);
+        assert!(env.get("x").is_err());
     }
 }
