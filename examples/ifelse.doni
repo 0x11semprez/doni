@@ -1,0 +1,45 @@
+// Purpose: Define conditional statements in Doni: if, el, e and switch.
+
+// Situation: React to the tempo of a track.
+
+// Keywords
+// el  else if, takes a condition
+// e   else
+
+double bpm = 128;
+
+// Case 1: if
+if (bpm > 120) {
+    println << "fast";
+}
+
+// Case 2: if / e
+if (bpm > 120) {
+    println << "fast";
+} e {
+    println << "slow";
+}
+
+// Case 3: if / el / e
+if (bpm > 140) {
+    println << "drum and bass";
+} el (bpm > 120) {
+    println << "house";
+} e {
+    println << "downtempo";
+}
+
+// Case 4: switch
+// Only the matching case runs: no fallthrough, no break.
+// Cases with no body between them share the next body.
+// default runs when no case matches. It is optional.
+int bars = 8;
+switch (bars) {
+    case 4:
+    case 8:
+        println << "short loop";
+    case 16:
+        println << "long loop";
+    default:
+        println << "free length";
+}
