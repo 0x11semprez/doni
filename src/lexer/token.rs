@@ -72,6 +72,28 @@ pub enum TokenKind {
     // Special
     Comment,
     Eof,
+
+    // Arithmetic, comparison, logic and assignment operators
+    Plus,         // +
+    Minus,        // -
+    Star,         // *
+    Slash,        // /
+    Percent,      // %
+    EqualEqual,   // ==
+    BangEqual,    // !=
+    LessEqual,    // <=
+    GreaterEqual, // >=
+    AndAnd,       // &&
+    OrOr,         // ||
+    Bang,         // !
+    PlusEqual,    // +=
+    MinusEqual,   // -=
+    StarEqual,    // *=
+    SlashEqual,   // /=
+    PlusPlus,     // ++
+    MinusMinus,   // --
+    LeftBracket,  // [
+    RightBracket, // ]
 }
 
 impl TokenKind {

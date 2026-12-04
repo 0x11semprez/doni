@@ -520,7 +520,7 @@ fn fmt_missing_file_fails() {
 
 #[test]
 fn fmt_lex_error_fails() {
-    let file = temp_doni("meta { x = 1 - 2 }");
+    let file = temp_doni("meta { x = 1 @ 2 }");
     doni().args(["fmt"]).arg(file.path()).assert().code(1);
 }
 

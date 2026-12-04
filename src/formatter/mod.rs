@@ -156,6 +156,35 @@ fn is_word(kind: &TokenKind) -> bool {
             | TokenKind::RightBrace
             | TokenKind::Comment
             | TokenKind::Eof
+    ) && !is_operator(kind)
+}
+
+/// Arithmetic, comparison, logic and assignment operators.
+const fn is_operator(kind: &TokenKind) -> bool {
+    use TokenKind as K;
+
+    matches!(
+        kind,
+        K::Plus
+            | K::Minus
+            | K::Star
+            | K::Slash
+            | K::Percent
+            | K::EqualEqual
+            | K::BangEqual
+            | K::LessEqual
+            | K::GreaterEqual
+            | K::AndAnd
+            | K::OrOr
+            | K::Bang
+            | K::PlusEqual
+            | K::MinusEqual
+            | K::StarEqual
+            | K::SlashEqual
+            | K::PlusPlus
+            | K::MinusMinus
+            | K::LeftBracket
+            | K::RightBracket
     )
 }
 
@@ -178,9 +207,15 @@ fn needs_space(before: &Token, after: &Token) -> bool {
             | K::DoubleColon
             | K::LessThan
             | K::GreaterThan
-            | K::Ampersand,
+            | K::Ampersand
+            // Indexing (xs[i]) and postfix x++ / x--.
+            | K::LeftBracket
+            | K::RightBracket
+            | K::PlusPlus
+            | K::MinusMinus,
         )
-        | (K::DoubleColon | K::Dot | K::LeftParen | K::LessThan, _)
+        // Prefix !x and the inside of xs[i].
+        | (K::DoubleColon | K::Dot | K::LeftParen | K::LessThan | K::LeftBracket | K::Bang, _)
         | (K::LeftBrace, K::RightBrace) => true,
         // Calls and block signatures: load(...), constructor()
         (kind, K::LeftParen) => is_word(kind),
@@ -256,13 +291,20 @@ mod tests {
     }
 
     #[test]
+    fn formats_operators() {
+        let input = "meta {\nx=a+b*(c-1)\nxs [ i ] ++\ny = ! ok&&x>=2\n}\n";
+        let expected = "meta {\n    x = a + b * (c - 1)\n    xs[i]++\n    y = !ok && x >= 2\n}\n";
+        assert_eq!(fmt(input), expected);
+    }
+
+    #[test]
     fn empty_source_stays_empty() {
         assert_eq!(fmt(""), "");
     }
 
     #[test]
     fn lex_errors_are_reported() {
-        assert!(format_source("meta { x = 1 - 2 }").is_err());
+        assert!(format_source("meta { x = 1 @ 2 }").is_err());
     }
 
     #[test]

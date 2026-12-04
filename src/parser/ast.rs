@@ -86,6 +86,12 @@ pub enum Expr {
     MethodCall(MethodCall),
     MemberAccess(MemberAccess),
     ErrorPropagate(Box<Self>, Span),
+    Binary(BinaryExpr),
+    Unary(UnaryExpr),
+    Assign(AssignExpr),
+    Index(IndexExpr),
+    IncDec(IncDecExpr),
+    List(Vec<Self>, Span),
 }
 
 #[derive(Debug, Clone)]
@@ -108,5 +114,72 @@ pub struct MethodCall {
 pub struct MemberAccess {
     pub object: Box<Expr>,
     pub member: String,
+    pub span: Span,
+}
+
+/// Binary operator: arithmetic, comparison or logic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinaryOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    Eq,
+    Ne,
+    Lt,
+    Gt,
+    Le,
+    Ge,
+    And,
+    Or,
+}
+
+/// Prefix operator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnaryOp {
+    Neg,
+    Not,
+}
+
+/// `left op right`. The span points at the operator.
+#[derive(Debug, Clone)]
+pub struct BinaryExpr {
+    pub op: BinaryOp,
+    pub left: Box<Expr>,
+    pub right: Box<Expr>,
+    pub span: Span,
+}
+
+/// `op operand`. The span points at the operator.
+#[derive(Debug, Clone)]
+pub struct UnaryExpr {
+    pub op: UnaryOp,
+    pub operand: Box<Expr>,
+    pub span: Span,
+}
+
+/// `target = value` or `target op= value`. `op` is `None` for plain `=`.
+#[derive(Debug, Clone)]
+pub struct AssignExpr {
+    pub target: Box<Expr>,
+    pub op: Option<BinaryOp>,
+    pub value: Box<Expr>,
+    pub span: Span,
+}
+
+/// `object[index]`. The span points at `[`.
+#[derive(Debug, Clone)]
+pub struct IndexExpr {
+    pub object: Box<Expr>,
+    pub index: Box<Expr>,
+    pub span: Span,
+}
+
+/// `target++` or `target--`. Evaluates to the old value.
+#[derive(Debug, Clone)]
+pub struct IncDecExpr {
+    pub target: Box<Expr>,
+    pub increment: bool,
     pub span: Span,
 }
