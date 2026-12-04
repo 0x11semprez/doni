@@ -167,25 +167,9 @@ Works with any LSP-compatible editor (Neovim, VS Code, Helix, Zed).
 
 ## Architecture
 
-Three threads, lock-free communication:
+![Doni architecture](docs/architecture.svg)
 
-```
-┌─────────────┐     rtrb ring buffer     ┌──────────────┐
-│ Interpreter  │ ──────────────────────── │ Audio thread  │
-│   thread     │     AudioCommand msgs    │   (cpal)      │
-└─────────────┘                           └──────────────┘
-       │
-       │  channels
-       ▼
-┌─────────────┐
-│  File I/O    │
-│   thread     │
-└─────────────┘
-```
-
-- **Interpreter thread**: lexer, parser, eval, REPL
-- **Audio thread**: cpal callback, mixing, effects (zero-allocation, lock-free)
-- **File I/O thread**: sample loading via symphonia
+See [docs/architecture.md](docs/architecture.md) for a walk through the diagram.
 
 ## Building
 
