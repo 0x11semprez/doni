@@ -2,6 +2,7 @@ use doni::cli::{Action, Cli};
 use doni::interpreter::Interpreter;
 use doni::lexer::Lexer;
 use doni::parser::parse::Parser;
+use doni::repl::Repl;
 use doni::runtime::PlaybackSink;
 use std::process::ExitCode;
 
@@ -30,11 +31,13 @@ fn main() -> ExitCode {
         Action::DumpTokens(path) => dump_tokens(&path),
         Action::DumpAst(path) => dump_ast(&path),
         Action::Format { paths, check } => format_files(&paths, check),
-        Action::Repl => {
-            println!("doni v{}", env!("CARGO_PKG_VERSION"));
-            println!("REPL not yet available. Run 'doni --help' for other options.");
-            ExitCode::SUCCESS
-        }
+        Action::Repl => match Repl::new().run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::from(1)
+            }
+        },
     }
 }
 

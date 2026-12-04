@@ -1,6 +1,7 @@
-use crate::interpreter::{Interpreter, VecSink};
+use crate::interpreter::{CommandSink, Interpreter};
 use crate::lexer::Lexer;
 use crate::parser::parse::Parser;
+use crate::runtime::PlaybackSink;
 use std::any::Any;
 use std::io::{self, BufRead, Write};
 
@@ -52,18 +53,19 @@ pub enum ReplAction {
 
 /// The Doni REPL.
 #[derive(Debug)]
-pub struct Repl {
-    interpreter: Interpreter<VecSink>,
+pub struct Repl<S: CommandSink = PlaybackSink> {
+    interpreter: Interpreter<S>,
     history: Vec<String>,
     io: Box<dyn ReplIO>,
 }
 
-impl Repl {
-    /// Create a REPL using standard stdin/stdout.
+impl Repl<PlaybackSink> {
+    /// Create a REPL on stdin/stdout that plays sound on the default
+    /// output device. `DONI_NO_AUDIO` turns sound off.
     #[allow(clippy::print_stdout, clippy::new_without_default)]
     pub fn new() -> Self {
         Self {
-            interpreter: Interpreter::new(VecSink::default()),
+            interpreter: Interpreter::new(PlaybackSink::from_env()),
             history: Vec::new(),
             io: Box::new(StreamIO {
                 input: io::stdin().lock(),
@@ -71,11 +73,13 @@ impl Repl {
             }),
         }
     }
+}
 
-    /// Create a REPL with custom I/O (for testing).
-    pub fn with_io(io: Box<dyn ReplIO>) -> Self {
+impl<S: CommandSink> Repl<S> {
+    /// Create a REPL with custom I/O and command sink (for testing).
+    pub fn with_io(io: Box<dyn ReplIO>, sink: S) -> Self {
         Self {
-            interpreter: Interpreter::new(VecSink::default()),
+            interpreter: Interpreter::new(sink),
             history: Vec::new(),
             io,
         }
@@ -150,7 +154,7 @@ impl Repl {
                 Ok(ReplAction::Continue)
             }
             ".clear" => {
-                self.interpreter = Interpreter::new(VecSink::default());
+                self.interpreter.reset();
                 self.write_line("state cleared")?;
                 Ok(ReplAction::Continue)
             }
@@ -298,6 +302,7 @@ fn input_is_incomplete(input: &str) -> bool {
 )]
 mod tests {
     use super::*;
+    use crate::interpreter::VecSink;
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -347,7 +352,7 @@ mod tests {
     fn run_repl(lines: Vec<&str>) -> String {
         let captured = Rc::new(RefCell::new(String::new()));
         let io = Box::new(TestIO::new(lines, Rc::clone(&captured)));
-        let mut repl = Repl::with_io(io);
+        let mut repl = Repl::with_io(io, VecSink::default());
         repl.run().unwrap();
         captured.borrow().clone()
     }

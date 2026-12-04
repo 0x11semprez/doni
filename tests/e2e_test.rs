@@ -65,11 +65,31 @@ fn unknown_flag_fails() {
 }
 
 #[test]
-fn repl_stub_message() {
+fn repl_runs_commands_and_code() {
     doni()
+        .env("DONI_NO_AUDIO", "1")
+        .write_stdin(".help\nmeta {\n  println << \"hi\";\n}\n.quit\n")
         .assert()
         .success()
-        .stdout(predicate::str::contains("REPL not yet available"));
+        .stdout(predicate::str::contains("interactive shell"))
+        .stdout(predicate::str::contains(".history"))
+        .stdout(predicate::str::contains("hi"));
+}
+
+#[cfg(unix)]
+#[test]
+fn repl_reports_output_error() {
+    // A pipe with no reader makes the first write fail with EPIPE.
+    let (reader, stdout) = std::io::pipe().unwrap();
+    drop(reader);
+    let out = std::process::Command::new(assert_cmd::cargo::cargo_bin("doni"))
+        .env("DONI_NO_AUDIO", "1")
+        .stdin(std::process::Stdio::null())
+        .stdout(stdout)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("error:"));
 }
 
 // --- File execution ---
