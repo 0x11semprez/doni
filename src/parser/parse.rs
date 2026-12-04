@@ -1,9 +1,11 @@
 use crate::error::{DoniError, ErrorCode, ErrorKind, SourceLocation, Suggestion};
 use crate::lexer::{Span, Token, TokenKind};
+use crate::parser::ast::{AssignExpr, BinaryExpr, IncDecExpr, IndexExpr, UnaryExpr};
 use crate::parser::ast::{
     Block, BlockKind, Expr, ForBinding, ForLoop, FunctionCall, MemberAccess, MethodCall, PrintLn,
     Program, Statement, TypeName, UseDecl, VarDecl,
 };
+use crate::parser::expr;
 
 #[derive(Debug)]
 pub struct Parser {
@@ -316,10 +318,94 @@ impl Parser {
     }
 
     fn parse_expr(&mut self) -> Result<Expr, DoniError> {
+        let target = self.parse_binary(1)?;
+
+        let Some(op) = expr::assign_op(&self.peek_kind()) else {
+            return Ok(target);
+        };
+        let span = self.current_span();
+        if !expr::is_place(&target) {
+            return Err(
+                Self::error_at(&span, "cannot assign to this expression".to_string())
+                    .with_code(ErrorCode::E001),
+            );
+        }
+        self.advance();
+        let value = self.parse_expr()?;
+        Ok(Expr::Assign(AssignExpr {
+            target: Box::new(target),
+            op,
+            value: Box::new(value),
+            span,
+        }))
+    }
+
+    fn parse_binary(&mut self, min_power: u8) -> Result<Expr, DoniError> {
+        let mut left = self.parse_unary()?;
+
+        while let Some((op, power)) = expr::binary_op(&self.peek_kind()) {
+            if power < min_power {
+                break;
+            }
+            let span = self.current_span();
+            self.advance();
+            let right = self.parse_binary(power + 1)?;
+            left = Expr::Binary(BinaryExpr {
+                op,
+                left: Box::new(left),
+                right: Box::new(right),
+                span,
+            });
+        }
+
+        Ok(left)
+    }
+
+    fn parse_unary(&mut self) -> Result<Expr, DoniError> {
+        let Some(op) = expr::unary_op(&self.peek_kind()) else {
+            return self.parse_postfix();
+        };
+        let span = self.current_span();
+        self.advance();
+        let operand = self.parse_unary()?;
+        Ok(Expr::Unary(UnaryExpr {
+            op,
+            operand: Box::new(operand),
+            span,
+        }))
+    }
+
+    fn parse_postfix(&mut self) -> Result<Expr, DoniError> {
         let mut expr = self.parse_primary()?;
 
         loop {
-            if self.check(&TokenKind::QuestionQuestion) {
+            if self.check(&TokenKind::LeftBracket) {
+                let span = self.current_span();
+                self.advance();
+                let index = self.parse_expr()?;
+                self.expect(&TokenKind::RightBracket)?;
+                expr = Expr::Index(IndexExpr {
+                    object: Box::new(expr),
+                    index: Box::new(index),
+                    span,
+                });
+            } else if self.check(&TokenKind::PlusPlus) || self.check(&TokenKind::MinusMinus) {
+                let span = self.current_span();
+                if !expr::is_place(&expr) {
+                    return Err(Self::error_at(
+                        &span,
+                        format!("cannot apply '{}' to this expression", self.peek_lexeme()),
+                    )
+                    .with_code(ErrorCode::E001));
+                }
+                let increment = self.check(&TokenKind::PlusPlus);
+                self.advance();
+                expr = Expr::IncDec(IncDecExpr {
+                    target: Box::new(expr),
+                    increment,
+                    span,
+                });
+            } else if self.check(&TokenKind::QuestionQuestion) {
                 let span = self.current_span();
                 self.advance();
                 expr = Expr::ErrorPropagate(Box::new(expr), span);
@@ -433,6 +519,13 @@ impl Parser {
                     Ok(Expr::Identifier(name, span))
                 }
             }
+            TokenKind::LeftParen => {
+                self.advance();
+                let inner = self.parse_expr()?;
+                self.expect(&TokenKind::RightParen)?;
+                Ok(inner)
+            }
+            TokenKind::LeftBrace => self.parse_list(),
             _ => {
                 let token = &self.tokens[self.current];
                 Err(Self::error_at(
@@ -442,6 +535,23 @@ impl Parser {
                 .with_code(ErrorCode::E001))
             }
         }
+    }
+
+    fn parse_list(&mut self) -> Result<Expr, DoniError> {
+        let span = self.current_span();
+        self.expect(&TokenKind::LeftBrace)?;
+
+        let mut items = Vec::new();
+        while !self.check(&TokenKind::RightBrace) {
+            items.push(self.parse_expr()?);
+            if !self.check(&TokenKind::Comma) {
+                break;
+            }
+            self.advance();
+        }
+
+        self.expect(&TokenKind::RightBrace)?;
+        Ok(Expr::List(items, span))
     }
 
     fn parse_load_call(&mut self) -> Result<Expr, DoniError> {

@@ -1,4 +1,5 @@
 use crate::error::{DoniError, ErrorCode, ErrorKind, SourceLocation};
+use crate::lexer::operators;
 use crate::lexer::token::{Span, Token, TokenKind};
 
 #[derive(Debug)]
@@ -50,6 +51,14 @@ impl Lexer {
 
     fn scan_token(&mut self) -> Result<(), DoniError> {
         let c = self.advance();
+
+        if let Some((kind, len)) = operators::scan(c, self.peek()) {
+            if len == 2 {
+                self.advance();
+            }
+            self.add_token(kind);
+            return Ok(());
+        }
 
         match c {
             ' ' | '\r' | '\t' => {}
