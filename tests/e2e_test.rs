@@ -65,11 +65,15 @@ fn unknown_flag_fails() {
 }
 
 #[test]
-fn repl_stub_message() {
+fn repl_runs_commands_and_code() {
     doni()
+        .env("DONI_NO_AUDIO", "1")
+        .write_stdin(".help\nmeta {\n  println << \"hi\";\n}\n.quit\n")
         .assert()
         .success()
-        .stdout(predicate::str::contains("REPL not yet available"));
+        .stdout(predicate::str::contains("interactive shell"))
+        .stdout(predicate::str::contains(".history"))
+        .stdout(predicate::str::contains("hi"));
 }
 
 // --- File execution ---
