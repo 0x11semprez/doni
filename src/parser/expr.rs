@@ -192,10 +192,13 @@ mod tests {
     #[test]
     fn generic_declaration_with_initializer_list() {
         let stmts = parse_meta("vector<double> xs = {0.1, 0.5, -0.3};").unwrap();
-        let Statement::VarDecl(decl) = &stmts[0] else {
+        let Statement::TypedDecl(decl) = &stmts[0] else {
             panic!("expected declaration")
         };
-        assert_eq!(sexpr(&decl.initializer), "{0.1 0.5 (Neg 0.3)}");
+        assert_eq!(
+            sexpr(decl.initializer.as_ref().unwrap()),
+            "{0.1 0.5 (Neg 0.3)}"
+        );
     }
 
     #[test]

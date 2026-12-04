@@ -7,6 +7,9 @@ use crate::parser::ast::{
 };
 use crate::parser::expr;
 
+#[path = "decl.rs"]
+mod decl;
+
 #[derive(Debug)]
 pub struct Parser {
     tokens: Vec<Token>,
@@ -144,6 +147,7 @@ impl Parser {
         self.skip_comments();
 
         match self.peek_kind() {
+            _ if self.starts_typed_decl() => self.parse_typed_decl(),
             TokenKind::Sound | TokenKind::Skit => self.parse_var_decl(),
             TokenKind::Return => {
                 let span = self.current_span();
