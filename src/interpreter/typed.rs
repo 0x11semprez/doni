@@ -186,9 +186,9 @@ mod tests {
     #[test]
     fn default_values_per_type() {
         let lines = out(concat!(
-            "int a; float b; double c; llint d; llfloat e; string f; string_view g;\n",
+            "int a; float b; double c; llint d; llfloat e2; string f; string_view g;\n",
             "vector<int> h; ring_buffer<float> i; buffer<double> j;\n",
-            "println << a << \",\" << b << \",\" << c << \",\" << d << \",\" << e",
+            "println << a << \",\" << b << \",\" << c << \",\" << d << \",\" << e2",
             " << \",\" << f << g << \",\" << h.size() << \",\" << i << \",\" << j.capacity()"
         ));
         assert_eq!(lines, vec!["0,0,0,0,0,,0,[],1024"]);

@@ -94,6 +94,14 @@ pub enum TokenKind {
     MinusMinus,   // --
     LeftBracket,  // [
     RightBracket, // ]
+    // Control flow keywords
+    If,
+    El,
+    E,
+    Switch,
+    Case,
+    Default,
+    While,
 }
 
 impl TokenKind {
@@ -120,6 +128,13 @@ impl TokenKind {
             "for" => Some(Self::For),
             "const" => Some(Self::Const),
             "auto" => Some(Self::Auto),
+            "if" => Some(Self::If),
+            "el" => Some(Self::El),
+            "e" => Some(Self::E),
+            "switch" => Some(Self::Switch),
+            "case" => Some(Self::Case),
+            "default" => Some(Self::Default),
+            "while" => Some(Self::While),
             _ => None,
         }
     }
