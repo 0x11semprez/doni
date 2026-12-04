@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1140" viewBox="0 0 1600 1140">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0d1017"/><stop offset="1" stop-color="#151a24"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="0.5" cy="0.45" r="0.6">
+    <stop offset="0" stop-color="#2a3350" stop-opacity="0.55"/>
+    <stop offset="1" stop-color="#0d1017" stop-opacity="0"/>
+  </radialGradient>
+  <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+    <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#000" flood-opacity="0.45"/>
+  </filter>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8b93a7"/>
+  </marker>
+  <marker id="arrowGold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#e5c07b"/>
+  </marker>
+  <marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#e06c75"/>
+  </marker>
+</defs>
+<rect x="0" y="0" width="1600" height="1140" rx="0" fill="url(#bg)" stroke="none" stroke-width="0" />
+<rect x="0" y="0" width="1600" height="1140" rx="0" fill="url(#glow)" stroke="none" stroke-width="0" />
+<text x="60" y="72" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="800" fill="#e6e9ef" text-anchor="start" letter-spacing="-1">Doni</text>
+<text x="168" y="72" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="300" fill="#8b93a7" text-anchor="start" letter-spacing="-1">architecture</text>
+<text x="60" y="104" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="400" fill="#8b93a7" text-anchor="start">A live DJ mixing language: three tracks in one session, hot-swapped on every Ctrl+S.</text>
+<text x="60" y="160" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#5d6579" text-anchor="start" letter-spacing="2">EDITORS</text>
+<g filter="url(#shadow)">
+<rect x="260" y="135" width="380" height="92" rx="14" fill="#1b2130" stroke="#c678ddaa" stroke-width="1.5" stroke-dasharray="7 6" />
+</g>
+<text x="284" y="174" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#e6e9ef" text-anchor="start">Doni editor</text>
+<text x="284" y="202" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#8b93a7" text-anchor="start">Tauri + CodeMirror 6</text>
+<rect x="576.2" y="152" width="39.8" height="24" rx="12" fill="#c678dd22" stroke="#c678dd88" stroke-width="1" />
+<text x="596.1" y="169" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#c678dd" text-anchor="middle">#79</text>
+<g filter="url(#shadow)">
+<rect x="700" y="135" width="380" height="92" rx="14" fill="#1b2130" stroke="#c678dd66" stroke-width="1.5" />
+</g>
+<text x="724" y="174" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#e6e9ef" text-anchor="start">Neovim / LazyVim</text>
+<text x="724" y="202" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#8b93a7" text-anchor="start">tree-sitter · LSP · thread colors</text>
+<rect x="1016.2" y="152" width="39.8" height="24" rx="12" fill="#c678dd22" stroke="#c678dd88" stroke-width="1" />
+<text x="1036.1000000000001" y="169" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#c678dd" text-anchor="middle">#78</text>
+<g filter="url(#shadow)">
+<rect x="1140" y="135" width="380" height="92" rx="14" fill="#1b2130" stroke="#c678dd66" stroke-width="1.5" />
+</g>
+<text x="1164" y="174" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#e6e9ef" text-anchor="start">VS Code</text>
+<text x="1164" y="202" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#8b93a7" text-anchor="start">extension · LSP · thread colors</text>
+<rect x="1456.2" y="152" width="39.8" height="24" rx="12" fill="#c678dd22" stroke="#c678dd88" stroke-width="1" />
+<text x="1476.1000000000001" y="169" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#c678dd" text-anchor="middle">#78</text>
+<line x1="770" y1="232" x2="770" y2="300" stroke="#e5c07b" stroke-width="2" marker-end="url(#arrowGold)"/>
+<line x1="830" y1="300" x2="830" y2="232" stroke="#8b93a7" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="752" y="272" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#e5c07b" text-anchor="end">Ctrl+S  ·  doni/eval</text>
+<text x="848" y="272" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#8b93a7" text-anchor="start">doni/meta  ·  diagnostics</text>
+<rect x="60" y="305" width="1480" height="640" rx="22" fill="#121722" stroke="#e5c07baa" stroke-width="2" stroke-dasharray="7 6" />
+<text x="90" y="347" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="24" font-weight="800" fill="#e5c07b" text-anchor="start">doni session</text>
+<rect x="292" y="327" width="39.8" height="24" rx="12" fill="#e5c07b22" stroke="#e5c07b88" stroke-width="1" />
+<text x="311.9" y="344" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#e5c07b" text-anchor="middle">#77</text>
+<text x="1510" y="347" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#8b93a7" text-anchor="end">one long-lived process  ·  owns the sound card  ·  JSON-RPC over stdio</text>
+<text x="90" y="401" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#5d6579" text-anchor="start" letter-spacing="2">COMPILE ON SAVE</text>
+<rect x="120" y="421" width="230" height="70" rx="12" fill="#1b2130" stroke="#2c3447" stroke-width="1.5" />
+<text x="140" y="452" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#e6e9ef" text-anchor="start">Lexer</text>
+<text x="140" y="475" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start">tokens</text>
+<line x1="356" y1="456" x2="396" y2="456" stroke="#8b93a7" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="402" y="421" width="230" height="70" rx="12" fill="#1b2130" stroke="#2c3447" stroke-width="1.5" />
+<text x="422" y="452" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#e6e9ef" text-anchor="start">Parser</text>
+<text x="422" y="475" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start">AST</text>
+<line x1="638" y1="456" x2="678" y2="456" stroke="#8b93a7" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="684" y="421" width="230" height="70" rx="12" fill="#1b2130" stroke="#e5c07b99" stroke-width="1.5" stroke-dasharray="7 6" />
+<text x="704" y="452" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#e6e9ef" text-anchor="start">Checker</text>
+<text x="704" y="475" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start">realtime rules</text>
+<rect x="854.2" y="433" width="39.8" height="24" rx="12" fill="#e5c07b22" stroke="#e5c07b88" stroke-width="1" />
+<text x="874.1" y="450" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#e5c07b" text-anchor="middle">#67</text>
+<line x1="920" y1="456" x2="960" y2="456" stroke="#8b93a7" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="966" y="421" width="230" height="70" rx="12" fill="#1b2130" stroke="#2c3447" stroke-width="1.5" />
+<text x="986" y="452" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#e6e9ef" text-anchor="start">Interpreter</text>
+<text x="986" y="475" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start">constructor · meta</text>
+<line x1="1202" y1="456" x2="1242" y2="456" stroke="#8b93a7" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1248" y="421" width="230" height="70" rx="12" fill="#1b2130" stroke="#e5c07b99" stroke-width="1.5" stroke-dasharray="7 6" />
+<text x="1268" y="452" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#e6e9ef" text-anchor="start">Bytecode</text>
+<text x="1268" y="475" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="start">realtime</text>
+<rect x="1418.2" y="433" width="39.8" height="24" rx="12" fill="#e5c07b22" stroke="#e5c07b88" stroke-width="1" />
+<text x="1438.1000000000001" y="450" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#e5c07b" text-anchor="middle">#69</text>
+<text x="800.0" y="525" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#e06c75" text-anchor="middle">Invalid code: errors go back to the editor and the old realtime keeps playing.</text>
+<text x="90" y="573" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#5d6579" text-anchor="start" letter-spacing="2">THREE TRACKS</text>
+<g filter="url(#shadow)">
+<rect x="100" y="593" width="400" height="300" rx="16" fill="#1b2130" stroke="#61afef66" stroke-width="1.5" />
+</g>
+<rect x="100" y="593" width="400" height="6" rx="3" fill="#61afef"/>
+<circle cx="132" cy="637" r="7" fill="#61afef"/>
+<text x="150" y="644" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="22" font-weight="800" fill="#61afef" text-anchor="start">constructor</text>
+<text x="126" y="675" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#8b93a7" text-anchor="start">init track · interpreter thread</text>
+<line x1="126" y1="693" x2="474" y2="693" stroke="#2c3447"/>
+<circle cx="132" cy="720" r="3" fill="#61afef" fill-opacity="0.8"/>
+<text x="146" y="725" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">loads sounds, sets variables</text>
+<circle cx="132" cy="754" r="3" fill="#61afef" fill-opacity="0.8"/>
+<text x="146" y="759" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">runs once, again only if changed</text>
+<circle cx="132" cy="788" r="3" fill="#61afef" fill-opacity="0.8"/>
+<text x="146" y="793" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">file I/O thread: symphonia decode</text>
+<circle cx="132" cy="822" r="3" fill="#61afef" fill-opacity="0.8"/>
+<text x="146" y="827" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">analysis cache: BPM, key  (#73)</text>
+<g filter="url(#shadow)">
+<rect x="580" y="593" width="400" height="300" rx="16" fill="#1b2130" stroke="#e06c7566" stroke-width="1.5" />
+</g>
+<rect x="580" y="593" width="400" height="6" rx="3" fill="#e06c75"/>
+<circle cx="612" cy="637" r="7" fill="#e06c75"/>
+<text x="630" y="644" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="22" font-weight="800" fill="#e06c75" text-anchor="start">realtime</text>
+<text x="606" y="675" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#8b93a7" text-anchor="start">audio track · cpal callback</text>
+<line x1="606" y1="693" x2="954" y2="693" stroke="#2c3447"/>
+<circle cx="612" cy="720" r="3" fill="#e06c75" fill-opacity="0.8"/>
+<text x="626" y="725" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">runs every cycle (1024 frames)</text>
+<circle cx="612" cy="754" r="3" fill="#e06c75" fill-opacity="0.8"/>
+<text x="626" y="759" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">bytecode VM: no alloc, no lock</text>
+<circle cx="612" cy="788" r="3" fill="#e06c75" fill-opacity="0.8"/>
+<text x="626" y="793" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">mixer · built-in effects  (#70)</text>
+<circle cx="612" cy="822" r="3" fill="#e06c75" fill-opacity="0.8"/>
+<text x="626" y="827" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">crossfade, sync, loops  (#72)</text>
+<circle cx="612" cy="856" r="3" fill="#e06c75" fill-opacity="0.8"/>
+<text x="626" y="861" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">swap on the beat  (#80)</text>
+<g filter="url(#shadow)">
+<rect x="1060" y="593" width="400" height="300" rx="16" fill="#1b2130" stroke="#98c37966" stroke-width="1.5" />
+</g>
+<rect x="1060" y="593" width="400" height="6" rx="3" fill="#98c379"/>
+<circle cx="1092" cy="637" r="7" fill="#98c379"/>
+<text x="1110" y="644" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="22" font-weight="800" fill="#98c379" text-anchor="start">meta</text>
+<text x="1086" y="675" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#8b93a7" text-anchor="start">view track · read-only</text>
+<line x1="1086" y1="693" x2="1434" y2="693" stroke="#2c3447"/>
+<circle cx="1092" cy="720" r="3" fill="#98c379" fill-opacity="0.8"/>
+<text x="1106" y="725" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">tempo, key, Camelot code</text>
+<circle cx="1092" cy="754" r="3" fill="#98c379" fill-opacity="0.8"/>
+<text x="1106" y="759" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">position of each sound</text>
+<circle cx="1092" cy="788" r="3" fill="#98c379" fill-opacity="0.8"/>
+<text x="1106" y="793" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">sees new sounds right away</text>
+<circle cx="1092" cy="822" r="3" fill="#98c379" fill-opacity="0.8"/>
+<text x="1106" y="827" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">streams to the editor panel</text>
+<circle cx="1092" cy="856" r="3" fill="#98c379" fill-opacity="0.8"/>
+<text x="1106" y="861" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#e6e9ef" text-anchor="start">cannot act on realtime</text>
+<line x1="506" y1="743" x2="574" y2="743" stroke="#61afef" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="540" y="729" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#61afef" text-anchor="middle">rtrb</text>
+<text x="540" y="769" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#61afef" text-anchor="middle">HandOff</text>
+<line x1="986" y1="743" x2="1054" y2="743" stroke="#e06c75" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="1020" y="729" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#e06c75" text-anchor="middle">atomics</text>
+<text x="1020" y="769" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#e06c75" text-anchor="middle">no lock</text>
+<line x1="780" y1="897" x2="780" y2="990" stroke="#e06c75" stroke-width="2" marker-end="url(#arrowRed)"/>
+<g filter="url(#shadow)">
+<rect x="560" y="992" width="440" height="82" rx="14" fill="#1b2130" stroke="#e06c7566" stroke-width="1.5" />
+</g>
+<text x="780" y="1026" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#e6e9ef" text-anchor="middle">cpal  →  default output device</text>
+<text x="780" y="1054" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#8b93a7" text-anchor="middle">ALSA / PulseAudio · CoreAudio · WASAPI</text>
+<line x1="60" y1="1050" x2="104" y2="1050" stroke="#8b93a7" stroke-width="2"/>
+<text x="116" y="1055" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#8b93a7" text-anchor="start">exists today</text>
+<line x1="60" y1="1080" x2="104" y2="1080" stroke="#e5c07b" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="116" y="1085" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#8b93a7" text-anchor="start">planned, with its issue</text>
+<text x="1540" y="1050" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#8b93a7" text-anchor="end">thread colors match the editors</text>
+<circle cx="1186" cy="1075" r="6" fill="#61afef"/>
+<text x="1198" y="1080" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#61afef" text-anchor="start">constructor</text>
+<circle cx="1318" cy="1075" r="6" fill="#e06c75"/>
+<text x="1330" y="1080" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#e06c75" text-anchor="start">realtime</text>
+<circle cx="1430" cy="1075" r="6" fill="#98c379"/>
+<text x="1442" y="1080" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#98c379" text-anchor="start">meta</text>
+</svg>
