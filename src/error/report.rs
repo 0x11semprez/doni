@@ -91,6 +91,9 @@ pub struct DoniError {
     pub context: Vec<String>,
     pub code: Option<ErrorCode>,
     pub related: Vec<RelatedSpan>,
+    /// Set when `??` passed this error on. A function call can catch it
+    /// and hand it to its caller; at the top level it stops the program.
+    pub propagated: bool,
 }
 
 impl DoniError {
@@ -103,6 +106,7 @@ impl DoniError {
             context: Vec::new(),
             code: None,
             related: Vec::new(),
+            propagated: false,
         }
     }
 

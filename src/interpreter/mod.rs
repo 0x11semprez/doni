@@ -1,5 +1,6 @@
 mod environment;
 mod eval;
+mod fallible;
 mod ops;
 mod types;
 mod value;
