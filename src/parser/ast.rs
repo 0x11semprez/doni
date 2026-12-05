@@ -7,6 +7,9 @@ pub struct Program {
     pub meta: Option<Block>,
     pub realtime: Option<Block>,
     pub span: Span,
+    /// Statements and function declarations written outside any block,
+    /// in source order. They run once, before `constructor`.
+    pub top_level: Vec<Statement>,
 }
 
 #[derive(Debug, Clone)]
@@ -41,6 +44,10 @@ pub enum Statement {
     Switch(SwitchStmt),
     While(WhileLoop),
     CFor(Box<CForLoop>),
+    /// `return expr;` with a value.
+    ReturnValue(Expr, Span),
+    /// A function declared at the top of the file.
+    Function(FunctionDecl),
 }
 
 #[derive(Debug, Clone)]
@@ -264,5 +271,42 @@ pub struct CForLoop {
     pub condition: Option<Expr>,
     pub step: Option<Expr>,
     pub body: Vec<Statement>,
+    pub span: Span,
+}
+
+/// A parameter or return type: `const vector<double>&`, `void`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeRef {
+    pub kind: SigType,
+    pub is_const: bool,
+    pub is_ref: bool,
+}
+
+/// Type named in a function signature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SigType {
+    Void,
+    Sound,
+    Skit,
+    Decl(DeclType),
+}
+
+/// One function parameter: `float input`.
+#[derive(Debug, Clone)]
+pub struct Param {
+    pub type_ref: TypeRef,
+    pub name: String,
+    pub span: Span,
+}
+
+/// `[specifier] type name(params) [specifier] { body }`.
+#[derive(Debug, Clone)]
+pub struct FunctionDecl {
+    pub name: String,
+    pub return_type: TypeRef,
+    pub params: Vec<Param>,
+    pub body: Vec<Statement>,
+    pub nodiscard: bool,
+    pub noexcept: bool,
     pub span: Span,
 }

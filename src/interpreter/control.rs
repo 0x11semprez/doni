@@ -55,6 +55,9 @@ impl<S: CommandSink> Interpreter<S> {
     fn run_statements(&mut self, body: &[Statement]) -> Result<(), DoniError> {
         for stmt in body {
             self.eval_statement(stmt)?;
+            if self.is_returning() {
+                break;
+            }
         }
         Ok(())
     }
@@ -97,6 +100,9 @@ impl<S: CommandSink> Interpreter<S> {
     pub(super) fn eval_while(&mut self, stmt: &WhileLoop) -> Result<Value, DoniError> {
         while self.condition(&stmt.condition, &stmt.span)? {
             self.run_body(&stmt.body)?;
+            if self.is_returning() {
+                break;
+            }
         }
         Ok(Value::Void)
     }
@@ -121,6 +127,9 @@ impl<S: CommandSink> Interpreter<S> {
                 return Ok(());
             }
             self.run_body(&stmt.body)?;
+            if self.is_returning() {
+                return Ok(());
+            }
             if let Some(step) = &stmt.step {
                 self.eval_expr(step)?;
             }

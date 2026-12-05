@@ -700,6 +700,7 @@ mod tests {
             }),
             realtime: None,
             span: span(),
+            top_level: Vec::new(),
         };
         Interpreter::new(VecSink::default()).run(&program)
     }
