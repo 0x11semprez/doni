@@ -11,6 +11,9 @@ use std::collections::HashMap;
 pub struct Environment {
     scopes: Vec<HashMap<String, Value>>,
     info: Vec<HashMap<String, Info>>,
+    /// First scope of each active function call. Scopes between the
+    /// global one and the innermost floor belong to callers and are hidden.
+    floors: Vec<usize>,
 }
 
 /// Values of one scope, by name.
@@ -44,6 +47,7 @@ impl Environment {
         Self {
             scopes: vec![HashMap::new()],
             info: vec![HashMap::new()],
+            floors: Vec::new(),
         }
     }
 
@@ -154,7 +158,11 @@ impl Environment {
 
     /// Find where `name` is stored, following a reference to its target.
     fn locate(&self, name: &str) -> Option<Slot> {
+        let floor = self.floors.last().copied().unwrap_or(0);
         for (idx, scope) in self.scopes.iter().enumerate().rev() {
+            if idx > 0 && idx < floor {
+                continue;
+            }
             let info = self.info.get(idx).and_then(|i| i.get(name));
             if let Some(Info::Alias {
                 scope,
@@ -186,6 +194,27 @@ impl Environment {
             ty,
             writable: !is_const,
         })
+    }
+
+    /// Start a function call: open the scope for its parameters. Callers'
+    /// scopes stay visible until `seal_call`, so a reference parameter can
+    /// bind to a caller's variable.
+    pub fn enter_call(&mut self) {
+        self.push_scope();
+    }
+
+    /// Hide the callers' scopes: from now on the call sees its own scopes
+    /// and the global one.
+    pub fn seal_call(&mut self) {
+        self.floors.push(self.scopes.len().saturating_sub(1));
+    }
+
+    /// End a function call: drop its locals and show the callers' scopes again.
+    pub fn exit_call(&mut self) {
+        if let Some(floor) = self.floors.pop() {
+            self.scopes.truncate(floor);
+            self.info.truncate(floor);
+        }
     }
 
     /// Number of active scopes (including global).
@@ -351,6 +380,7 @@ mod tests {
         let mut env = Environment {
             scopes: Vec::new(),
             info: Vec::new(),
+            floors: Vec::new(),
         };
         env.define("x".to_string(), Value::Int(1));
         assert!(env.scopes.is_empty());
@@ -424,9 +454,29 @@ mod tests {
         let mut env = Environment {
             scopes: Vec::new(),
             info: Vec::new(),
+            floors: Vec::new(),
         };
         env.define_typed("x".to_string(), Value::Int(1), None, false);
         env.define_alias("y".to_string(), "x", false);
         assert!(env.get("x").is_err());
+    }
+
+    #[test]
+    fn sealed_call_hides_caller_scopes() {
+        let mut env = Environment::new();
+        env.define("global".to_string(), Value::Int(1));
+        env.push_scope();
+        env.define("caller".to_string(), Value::Int(2));
+        env.enter_call();
+        env.define_alias("param".to_string(), "caller", false);
+        env.seal_call();
+        assert!(env.get("caller").is_err());
+        assert!(env.get("global").is_ok());
+        assert!(matches!(env.get("param"), Ok(Value::Int(2))));
+        env.exit_call();
+        assert!(env.get("caller").is_ok());
+        assert!(env.get("param").is_err());
+        env.exit_call();
+        assert_eq!(env.depth(), 2);
     }
 }

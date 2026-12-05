@@ -5,7 +5,6 @@
 // Case 1: Available specifiers
 // noexcept  function cannot end in error
 // nodiscard caller must use return value
-// noreturn function returns nothing (different from void: never comes back)
 
 // Case 2: Function syntax
 // [optional specifier] [return type or void] [name]([params]) [optional specifier] { body }

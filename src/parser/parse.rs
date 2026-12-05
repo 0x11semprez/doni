@@ -13,6 +13,9 @@ mod decl;
 #[path = "control.rs"]
 mod control;
 
+#[path = "function.rs"]
+mod function;
+
 #[derive(Debug)]
 pub struct Parser {
     tokens: Vec<Token>,
@@ -31,6 +34,7 @@ impl Parser {
         let mut constructor = None;
         let mut meta = None;
         let mut realtime = None;
+        let mut top_level = Vec::new();
 
         self.skip_comments();
 
@@ -66,17 +70,7 @@ impl Parser {
                     }
                     realtime = Some(self.parse_block(BlockKind::Realtime)?);
                 }
-                _ => {
-                    let token = &self.tokens[self.current];
-                    return Err(Self::error_at(
-                        &token.span,
-                        format!(
-                            "expected 'use', 'constructor', 'meta', or 'realtime', found '{}'",
-                            token.lexeme
-                        ),
-                    )
-                    .with_code(ErrorCode::E001));
-                }
+                _ => top_level.push(self.parse_top_level_item()?),
             }
         }
 
@@ -86,6 +80,7 @@ impl Parser {
             meta,
             realtime,
             span: start_span,
+            top_level,
         })
     }
 
@@ -152,14 +147,7 @@ impl Parser {
         match self.peek_kind() {
             _ if self.starts_typed_decl() => self.parse_typed_decl(),
             TokenKind::Sound | TokenKind::Skit => self.parse_var_decl(),
-            TokenKind::Return => {
-                let span = self.current_span();
-                self.advance();
-                if self.check(&TokenKind::Semicolon) {
-                    self.advance();
-                }
-                Ok(Statement::Return(span))
-            }
+            TokenKind::Return => self.parse_return(),
             TokenKind::For if self.is_c_for() => self.parse_c_for(),
             TokenKind::For => self.parse_for_loop(),
             TokenKind::If => self.parse_if(),
@@ -1057,7 +1045,7 @@ realtime {
 
     #[test]
     fn unexpected_token_error() {
-        let result = parse_source("foobar {}");
+        let result = parse_source("foobar }");
         assert!(result.is_err());
     }
 

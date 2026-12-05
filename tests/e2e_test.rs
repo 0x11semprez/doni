@@ -668,17 +668,17 @@ fn range_for_index_and_size_over_generated_wav() {
         .stdout("3\n0 0\n1 0.5\n2 0\n");
 }
 
-/// Wrap an example in `meta { }`: top-level code comes with #63.
-fn example_in_meta(name: &str) -> String {
+/// Source of an example, run as is: its code sits at the top level.
+fn example_source(name: &str) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("examples")
         .join(name);
-    format!("meta {{\n{}\n}}\n", std::fs::read_to_string(path).unwrap())
+    std::fs::read_to_string(path).unwrap()
 }
 
 #[test]
 fn ifelse_example_runs() {
-    let file = temp_doni(&example_in_meta("ifelse.doni"));
+    let file = temp_doni(&example_source("ifelse.doni"));
     doni()
         .env("DONI_NO_AUDIO", "1")
         .arg(file.path())
@@ -701,7 +701,7 @@ fn loop_example_runs_on_generated_callme() {
         writer.write_sample(v).unwrap();
     }
     writer.finalize().unwrap();
-    std::fs::write(dir.path().join("loop.doni"), example_in_meta("loop.doni")).unwrap();
+    std::fs::write(dir.path().join("loop.doni"), example_source("loop.doni")).unwrap();
 
     let out = doni()
         .env("DONI_NO_AUDIO", "1")

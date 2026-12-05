@@ -16,6 +16,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[path = "call.rs"]
+mod call;
 #[path = "control.rs"]
 mod control;
 #[path = "typed.rs"]
@@ -105,6 +107,7 @@ pub struct Interpreter<S: CommandSink> {
     sink: S,
     output: Output,
     imports: Vec<StdModule>,
+    functions: call::Functions,
 }
 
 impl<S: CommandSink> Interpreter<S> {
@@ -115,6 +118,7 @@ impl<S: CommandSink> Interpreter<S> {
             sink,
             output: Output::default(),
             imports: Vec::new(),
+            functions: call::Functions::default(),
         }
     }
 
@@ -128,8 +132,10 @@ impl<S: CommandSink> Interpreter<S> {
             self.eval_use(use_decl)?;
         }
 
+        // Top-level code runs first, in source order
+        let mut last = self.eval_top_level(&program.top_level)?;
+
         // Execute blocks in order: constructor, meta, realtime
-        let mut last = Value::Void;
         for block in [&program.constructor, &program.meta, &program.realtime]
             .into_iter()
             .flatten()
@@ -160,6 +166,7 @@ impl<S: CommandSink> Interpreter<S> {
         self.env = Environment::new();
         self.output = Output::default();
         self.imports.clear();
+        self.functions = call::Functions::default();
     }
 
     /// Consume the interpreter and return the command sink.
@@ -176,21 +183,14 @@ impl<S: CommandSink> Interpreter<S> {
     }
 
     fn eval_block(&mut self, block: &Block) -> Result<Value, DoniError> {
-        let mut last = Value::Void;
-        for stmt in &block.statements {
-            last = self.eval_statement(stmt)?;
-            if matches!(stmt, Statement::Return(_)) {
-                break;
-            }
-        }
-        Ok(last)
+        self.run_until_return(&block.statements)
     }
 
     fn eval_statement(&mut self, stmt: &Statement) -> Result<Value, DoniError> {
         match stmt {
             Statement::VarDecl(decl) => self.eval_var_decl(decl),
-            Statement::ExprStmt(expr) => self.eval_expr(expr),
-            Statement::Return(_) => Ok(Value::Void),
+            Statement::ExprStmt(expr) => self.eval_expr_stmt(expr),
+            Statement::Return(span) => self.eval_return(None, span),
             Statement::PrintLn(println) => self.eval_println(println),
             Statement::ForLoop(for_loop) => self.eval_for_loop(for_loop),
             Statement::TypedDecl(decl) => self.eval_typed_decl(decl),
@@ -198,6 +198,8 @@ impl<S: CommandSink> Interpreter<S> {
             Statement::Switch(stmt) => self.eval_switch(stmt),
             Statement::While(stmt) => self.eval_while(stmt),
             Statement::CFor(stmt) => self.eval_c_for(stmt),
+            Statement::ReturnValue(expr, span) => self.eval_return(Some(expr), span),
+            Statement::Function(decl) => Ok(self.declare_function(decl)),
         }
     }
 
@@ -356,10 +358,7 @@ impl<S: CommandSink> Interpreter<S> {
                 stdlib::call_stdlib(name, &args, None)
                     .map_err(|e| runtime_error(&call.span, e.message))
             }
-            other => Err(runtime_error(
-                &call.span,
-                format!("unknown function '{other}'"),
-            )),
+            _ => self.call_user_function(call),
         }
     }
 
@@ -772,6 +771,9 @@ impl<S: CommandSink> Interpreter<S> {
             self.env
                 .define(control::index_key(&for_loop.binding.name), position);
             self.run_body(&for_loop.body)?;
+            if self.is_returning() {
+                break;
+            }
         }
         self.env.pop_scope()?;
 
