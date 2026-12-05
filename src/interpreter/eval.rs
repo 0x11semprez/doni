@@ -2,6 +2,7 @@ use crate::analysis;
 use crate::audio::AudioCommand;
 use crate::error::{DoniError, ErrorKind, SourceLocation};
 use crate::interpreter::environment::Environment;
+use crate::interpreter::fallible;
 use crate::interpreter::ops;
 use crate::interpreter::value::Value;
 use crate::lexer::Span;
@@ -416,6 +417,16 @@ impl<S: CommandSink> Interpreter<S> {
     }
 
     fn eval_method_call(&mut self, call: &MethodCall) -> Result<Value, DoniError> {
+        if fallible::is_handler(&call.method) {
+            let receiver = self.eval_expr(&call.object);
+            let args = call
+                .args
+                .iter()
+                .map(|a| self.eval_expr(a))
+                .collect::<Result<Vec<_>, _>>()?;
+            return fallible::handle(receiver, &args, call);
+        }
+
         if let Some(result) = self.container_method(call) {
             return result;
         }
@@ -439,9 +450,6 @@ impl<S: CommandSink> Interpreter<S> {
             "arraySamples" => self.method_array_samples(&object, call),
             "peak" => self.method_peak(&object, call),
             "rms" => self.method_rms(&object, call),
-
-            // Error handling
-            "expect" => self.method_expect(&object, call),
 
             // Loops
             "index" => self.method_index(call),
@@ -676,15 +684,6 @@ impl<S: CommandSink> Interpreter<S> {
         }
     }
 
-    // --- Error handling methods ---
-
-    #[allow(clippy::unused_self, clippy::unnecessary_wraps)]
-    fn method_expect(&self, object: &Value, _call: &MethodCall) -> Result<Value, DoniError> {
-        // .expect() on a value is identity — the error propagation (??)
-        // already handled the error case. If we reach .expect(), the value is good.
-        Ok(object.clone())
-    }
-
     // --- Member access ---
 
     fn eval_member_access(&mut self, access: &MemberAccess) -> Result<Value, DoniError> {
@@ -727,11 +726,11 @@ impl<S: CommandSink> Interpreter<S> {
 
     // --- Error propagation ---
 
-    fn eval_error_propagate(&mut self, inner: &Expr, _span: &Span) -> Result<Value, DoniError> {
-        // ?? in Doni: evaluate the expression. If it produces a valid value, return it.
-        // The actual error propagation was already handled by the Result chain
-        // in eval_expr — if the inner expression failed, we propagated that error.
+    fn eval_error_propagate(&mut self, inner: &Expr, span: &Span) -> Result<Value, DoniError> {
+        // ?? in Doni: a good value goes through, an error is passed on to
+        // the caller. Nothing catches it in constructor, so the program stops.
         self.eval_expr(inner)
+            .map_err(|e| fallible::propagate(e, span))
     }
 
     // --- Print ---
