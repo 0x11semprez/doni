@@ -77,7 +77,7 @@ fn failing_file_stops_before_music_with_every_form() {
                 .code(1)
                 .stdout(predicate::str::contains("loaded").not())
                 .stderr(predicate::str::contains(format!("failed to load '{file}'")))
-                .stderr(predicate::str::contains(":3:"));
+                .stderr(predicate::str::contains("set.doni:3:"));
         }
     }
 }
@@ -103,7 +103,7 @@ fn expect_shows_message_then_cause_then_location() {
     let cause = text
         .find("caused by: failed to load 'missing.wav'")
         .unwrap();
-    let location = text.find(":3:").unwrap();
+    let location = text.find("set.doni:3:").unwrap();
     assert!(message < cause && cause < location, "{text}");
 }
 
@@ -121,4 +121,110 @@ fn non_ascii_file_name_is_reported() {
     run(dir.path(), "chanson_été.wav", FORMS[1], "\n")
         .code(1)
         .stderr(predicate::str::contains("chanson_été.wav"));
+}
+
+// --- ?? inside functions ---
+
+/// Run `source` from a `set.doni` file in `dir`.
+fn run_program(dir: &Path, source: &str) -> assert_cmd::assert::Assert {
+    std::fs::write(dir.join("set.doni"), source).unwrap();
+    doni().current_dir(dir).arg("set.doni").assert()
+}
+
+const OPEN: &str = "sound open(string path) {\n    sound s = load(path)??;\n    return s;\n}\n";
+
+#[test]
+fn question_marks_in_function_return_the_error_to_the_caller() {
+    let dir = sounds();
+    run_program(
+        dir.path(),
+        &format!("{OPEN}sound a = open(\"callme.wav\")??.expect(\"no\");\nprintln << a.name;\n"),
+    )
+    .success()
+    .stdout(predicate::str::contains("callme.wav"));
+
+    run_program(
+        dir.path(),
+        &format!("{OPEN}sound a = open(\"missing.wav\")??.expect(\"could not open the set\");\n"),
+    )
+    .code(1)
+    .stderr(predicate::str::contains("could not open the set"))
+    .stderr(predicate::str::contains(
+        "caused by: failed to load 'missing.wav'",
+    ))
+    .stderr(predicate::str::contains("set.doni:5:"));
+
+    run_program(
+        dir.path(),
+        &format!("{OPEN}sound a = open(\"wrong.wav\")??;\n"),
+    )
+    .code(1)
+    .stderr(predicate::str::contains("failed to load 'wrong.wav'"))
+    .stderr(predicate::str::contains("error passed on by '??' here"));
+}
+
+#[test]
+fn noexcept_function_with_an_error_breaks_its_promise() {
+    let dir = sounds();
+    run_program(
+        dir.path(),
+        "void sure() noexcept {\n    sound s = load(\"missing.wav\")??;\n}\nsure();\n",
+    )
+    .code(1)
+    .stderr(predicate::str::contains(
+        "noexcept function 'sure' broke its promise: failed to load 'missing.wav'",
+    ))
+    .stderr(predicate::str::contains("set.doni:4:1"));
+}
+
+// --- Examples ---
+
+/// Copy `examples/<name>` into `dir` and run it from there.
+fn run_example(dir: &Path, name: &str) -> assert_cmd::assert::Assert {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .join(name);
+    std::fs::copy(example, dir.join(name)).unwrap();
+    doni().current_dir(dir).arg(name).assert()
+}
+
+#[test]
+fn error_handling_example_runs_with_callme() {
+    let dir = sounds();
+    run_example(dir.path(), "errorHandling.doni").success();
+}
+
+#[test]
+fn error_handling_example_panics_without_callme() {
+    let dir = sounds();
+    std::fs::remove_file(dir.path().join("callme.wav")).unwrap();
+    run_example(dir.path(), "errorHandling.doni")
+        .code(1)
+        .stderr(predicate::str::contains("failed to load 'callme.wav'"))
+        .stderr(predicate::str::contains("errorHandling.doni:6:"))
+        .stderr(predicate::str::contains("stopped by .panic()"));
+}
+
+#[test]
+fn demo_example_runs_with_its_tracks() {
+    let dir = sounds();
+    for track in ["drums.wav", "melody.wav"] {
+        std::fs::copy(dir.path().join("callme.wav"), dir.path().join(track)).unwrap();
+    }
+    run_example(dir.path(), "demo.doni")
+        .success()
+        .stdout(predicate::str::contains("drums samples: 80"));
+}
+
+#[test]
+fn demo_example_names_the_missing_track() {
+    let dir = sounds();
+    std::fs::copy(dir.path().join("callme.wav"), dir.path().join("drums.wav")).unwrap();
+    run_example(dir.path(), "demo.doni")
+        .code(1)
+        .stderr(predicate::str::contains("melody not found"))
+        .stderr(predicate::str::contains(
+            "caused by: failed to load 'melody.wav'",
+        ))
+        .stderr(predicate::str::contains("demo.doni:10:"));
 }

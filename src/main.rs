@@ -54,12 +54,12 @@ fn run_file(path: &std::path::Path) -> ExitCode {
 }
 
 #[allow(clippy::print_stdout, clippy::print_stderr)]
-fn run_source(source: &str, _label: &str) -> ExitCode {
+fn run_source(source: &str, label: &str) -> ExitCode {
     let mut lexer = Lexer::new(source);
     let tokens = match lexer.tokenize() {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("{e}");
+            eprintln!("{}", e.in_file(label));
             return ExitCode::from(1);
         }
     };
@@ -68,7 +68,7 @@ fn run_source(source: &str, _label: &str) -> ExitCode {
     let program = match parser.parse() {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("{e}");
+            eprintln!("{}", e.in_file(label));
             return ExitCode::from(1);
         }
     };
@@ -89,7 +89,7 @@ fn run_source(source: &str, _label: &str) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => {
-            eprintln!("{e}");
+            eprintln!("{}", e.in_file(label));
             ExitCode::from(1)
         }
     }

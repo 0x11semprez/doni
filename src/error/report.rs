@@ -143,6 +143,22 @@ impl DoniError {
         self
     }
 
+    /// Name the file of every location that has none yet, so the report
+    /// shows `song.doni:3:5` instead of `<repl>:3:5`.
+    #[must_use]
+    pub fn in_file(mut self, file: &str) -> Self {
+        let locations = self
+            .location
+            .iter_mut()
+            .chain(self.related.iter_mut().map(|r| &mut r.location));
+        for loc in locations {
+            if loc.file.is_none() {
+                loc.file = Some(file.to_string());
+            }
+        }
+        self
+    }
+
     const fn kind_label(&self) -> &'static str {
         match self.kind {
             ErrorKind::Syntax => "syntax error",
@@ -309,6 +325,28 @@ mod tests {
             .with_context("in function 'main'");
         let output = format!("{err}");
         assert!(output.contains("in function"));
+    }
+
+    #[test]
+    fn in_file_names_locations_without_a_file() {
+        let here = SourceLocation {
+            line: 1,
+            column: 2,
+            file: None,
+            source_line: None,
+        };
+        let there = SourceLocation {
+            file: Some("other.doni".to_string()),
+            ..here.clone()
+        };
+        let err = DoniError::new(ErrorKind::Runtime, "boom")
+            .with_location(here.clone())
+            .with_related(here, "a")
+            .with_related(there, "b")
+            .in_file("song.doni");
+        assert_eq!(err.location.unwrap().file.as_deref(), Some("song.doni"));
+        assert_eq!(err.related[0].location.file.as_deref(), Some("song.doni"));
+        assert_eq!(err.related[1].location.file.as_deref(), Some("other.doni"));
     }
 
     #[test]
