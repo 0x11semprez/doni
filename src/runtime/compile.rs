@@ -1,8 +1,9 @@
+use crate::audio::{CycleCommand, RealtimeProgram};
 use crate::error::{DoniError, ErrorKind};
 use crate::interpreter::Value;
 use crate::parser::ast::{Block, Expr, MethodCall, Statement};
-use crate::runtime::realtime::{CycleCommand, RealtimeProgram};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Compile a realtime block into a `RealtimeProgram` for the audio thread.
 ///
@@ -91,40 +92,60 @@ fn compile_expr(
     }
 }
 
+struct ResolvedSound {
+    id: u64,
+    data: Arc<Vec<f32>>,
+    sample_rate: u32,
+    channels: u16,
+}
+
 fn compile_method_call(
     call: &MethodCall,
     env: &HashMap<String, Value>,
     commands: &mut Vec<CycleCommand>,
 ) -> Result<Option<u64>, DoniError> {
-    let sample_id = resolve_sample_id(&call.object, env)?;
-    let Some(id) = sample_id else {
+    let resolved = resolve_sound(&call.object, env)?;
+    let Some(sound) = resolved else {
         return Ok(None);
     };
 
     match call.method.as_str() {
         "play" => {
-            commands.push(CycleCommand::Play { sample_id: id });
-            Ok(Some(id))
+            commands.push(CycleCommand::Play {
+                sample_id: sound.id,
+                data: sound.data,
+                sample_rate: sound.sample_rate,
+                channels: sound.channels,
+            });
+            Ok(Some(sound.id))
         }
         "gain" | "volume" => {
             if let Some(volume) = resolve_float(&call.args, env) {
                 #[allow(clippy::cast_possible_truncation)]
                 commands.push(CycleCommand::SetVolume {
-                    sample_id: id,
+                    sample_id: sound.id,
                     volume: volume as f32,
                 });
             }
-            Ok(Some(id))
+            Ok(Some(sound.id))
         }
-        "stop" | "reverb" | "delay" | "eq" => Ok(Some(id)),
+        "stop" | "reverb" | "delay" | "eq" => Ok(Some(sound.id)),
         _ => Ok(None),
     }
 }
 
-fn resolve_sample_id(expr: &Expr, env: &HashMap<String, Value>) -> Result<Option<u64>, DoniError> {
+fn resolve_sound(
+    expr: &Expr,
+    env: &HashMap<String, Value>,
+) -> Result<Option<ResolvedSound>, DoniError> {
     match expr {
         Expr::Identifier(name, span) => match env.get(name.as_str()) {
-            Some(Value::Sound { id, .. }) => Ok(Some(*id)),
+            Some(Value::Sound { id, sample, .. }) => Ok(Some(ResolvedSound {
+                id: *id,
+                data: Arc::new(sample.data.clone()),
+                sample_rate: sample.sample_rate,
+                channels: sample.channels,
+            })),
             Some(_) => Ok(None),
             None => Err(DoniError::new(
                 ErrorKind::Runtime,
@@ -230,7 +251,7 @@ mod tests {
         assert_eq!(program.commands().len(), 1);
         assert!(matches!(
             program.commands()[0],
-            CycleCommand::Play { sample_id: 1 }
+            CycleCommand::Play { sample_id: 1, .. }
         ));
     }
 
