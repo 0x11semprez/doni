@@ -1,6 +1,7 @@
 #![cfg_attr(coverage_nightly, feature(coverage_attribute))]
 pub mod analysis;
 pub mod audio;
+pub mod checker;
 pub mod cli;
 pub mod effects;
 pub mod error;

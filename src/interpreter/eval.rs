@@ -128,6 +128,11 @@ impl<S: CommandSink> Interpreter<S> {
     /// Returns the value of the last statement of the last block that ran,
     /// so the REPL can echo expression results.
     pub fn run(&mut self, program: &Program) -> Result<Value, DoniError> {
+        let rt_errors = crate::checker::check_realtime(program);
+        if let Some(first) = rt_errors.into_iter().next() {
+            return Err(first);
+        }
+
         // Resolve use declarations
         for use_decl in &program.uses {
             self.eval_use(use_decl)?;

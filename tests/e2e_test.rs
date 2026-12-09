@@ -130,8 +130,7 @@ fn run_multi_block_fixture() {
         .assert()
         .success()
         .stdout(predicate::str::contains("init: 42"))
-        .stdout(predicate::str::contains("meta block"))
-        .stdout(predicate::str::contains("realtime block"));
+        .stdout(predicate::str::contains("meta block"));
 }
 
 #[test]
@@ -269,13 +268,12 @@ fn eval_all_three_blocks() {
     doni()
         .args([
             "-e",
-            "constructor { println << \"c\" << endl; }\nmeta { println << \"m\" << endl; }\nrealtime { println << \"r\" << endl; }",
+            "constructor { println << \"c\" << endl; }\nmeta { println << \"m\" << endl; }\nrealtime { int x = 1; }",
         ])
         .assert()
         .success()
         .stdout(predicate::str::contains("c"))
-        .stdout(predicate::str::contains("m"))
-        .stdout(predicate::str::contains("r"));
+        .stdout(predicate::str::contains("m"));
 }
 
 // --- Error reporting ---
@@ -745,4 +743,71 @@ fn loop_example_runs_on_generated_callme() {
             "-0.25", "0.5", "0", // while, backwards
         ]
     );
+}
+
+// --- Realtime block enforcement ---
+
+#[test]
+fn realtime_rejects_println() {
+    doni()
+        .args(["-e", "realtime { println << \"hello\"; }"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("print or println"));
+}
+
+#[test]
+fn realtime_rejects_load() {
+    doni()
+        .args(["-e", "realtime { sound s = load(\"a.wav\"); }"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("file I/O"));
+}
+
+#[test]
+fn realtime_rejects_while() {
+    doni()
+        .args(["-e", "realtime { while (true) {} }"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("unbounded"));
+}
+
+#[test]
+fn realtime_rejects_string_decl() {
+    doni()
+        .args(["-e", "realtime { string name = \"test\"; }"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("heap allocation"));
+}
+
+#[test]
+fn realtime_rejects_vector_decl() {
+    doni()
+        .args(["-e", "realtime { vector<double> v = {1.0}; }"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("heap allocation"));
+}
+
+#[test]
+fn realtime_transitive_check() {
+    doni()
+        .args([
+            "-e",
+            "void bad() { println << \"x\"; }\nrealtime { bad(); }",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("called from: bad"));
+}
+
+#[test]
+fn realtime_allows_safe_code() {
+    doni()
+        .args(["-e", "realtime { int x = 42; float g = 0.8; }"])
+        .assert()
+        .success();
 }

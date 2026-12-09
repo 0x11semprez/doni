@@ -375,8 +375,7 @@ mod tests {
 
     #[test]
     fn call_from_a_block() {
-        let out =
-            lines("int pick(int a, int b) { return b; }\nrealtime { println << pick(1, 2); }");
+        let out = lines("int pick(int a, int b) { return b; }\nmeta { println << pick(1, 2); }");
         assert_eq!(out, ["2"]);
     }
 
