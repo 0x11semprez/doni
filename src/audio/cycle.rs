@@ -1,4 +1,4 @@
-use crate::audio::AudioCommand;
+use super::AudioCommand;
 use std::ptr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicPtr, Ordering};
@@ -15,9 +15,19 @@ pub struct RealtimeProgram {
 /// One instruction the audio thread executes each cycle.
 #[derive(Debug, Clone)]
 pub enum CycleCommand {
-    Play { sample_id: u64 },
-    SetVolume { sample_id: u64, volume: f32 },
-    SetMasterVolume { volume: f32 },
+    Play {
+        sample_id: u64,
+        data: Arc<Vec<f32>>,
+        sample_rate: u32,
+        channels: u16,
+    },
+    SetVolume {
+        sample_id: u64,
+        volume: f32,
+    },
+    SetMasterVolume {
+        volume: f32,
+    },
 }
 
 impl RealtimeProgram {
@@ -142,11 +152,19 @@ impl CycleRunner {
         let mut commands = Vec::new();
         for cmd in program.commands() {
             match cmd {
-                CycleCommand::Play { sample_id } => {
+                CycleCommand::Play {
+                    sample_id,
+                    data,
+                    sample_rate,
+                    channels,
+                } => {
                     if !self.playing.contains(sample_id) {
                         self.playing.push(*sample_id);
-                        commands.push(AudioCommand::Stop {
+                        commands.push(AudioCommand::Play {
                             sample_id: *sample_id,
+                            data: Arc::clone(data),
+                            sample_rate: *sample_rate,
+                            channels: *channels,
                         });
                     }
                 }
@@ -192,6 +210,15 @@ impl CycleRunner {
 mod tests {
     use super::*;
 
+    fn play(id: u64) -> CycleCommand {
+        CycleCommand::Play {
+            sample_id: id,
+            data: Arc::new(vec![0.0; 100]),
+            sample_rate: 22050,
+            channels: 1,
+        }
+    }
+
     // --- RealtimeProgram ---
 
     #[test]
@@ -204,7 +231,7 @@ mod tests {
     #[test]
     fn program_with_commands() {
         let program = RealtimeProgram::new(vec![
-            CycleCommand::Play { sample_id: 1 },
+            play(1),
             CycleCommand::SetVolume {
                 sample_id: 1,
                 volume: 0.5,
@@ -222,14 +249,14 @@ mod tests {
 
     #[test]
     fn program_clone() {
-        let program = RealtimeProgram::new(vec![CycleCommand::Play { sample_id: 1 }]);
+        let program = RealtimeProgram::new(vec![play(1)]);
         let cloned = program.clone();
         assert_eq!(cloned.commands().len(), 1);
     }
 
     #[test]
     fn cycle_command_debug() {
-        let cmd = CycleCommand::Play { sample_id: 42 };
+        let cmd = play(42);
         assert!(format!("{cmd:?}").contains("42"));
     }
 
@@ -253,9 +280,7 @@ mod tests {
     #[test]
     fn slot_publish_and_take() {
         let slot = ProgramSlot::new();
-        slot.publish(RealtimeProgram::new(vec![CycleCommand::Play {
-            sample_id: 1,
-        }]));
+        slot.publish(RealtimeProgram::new(vec![play(1)]));
         let program = slot.take().unwrap();
         assert_eq!(program.commands().len(), 1);
         assert!(slot.take().is_none());
@@ -264,11 +289,9 @@ mod tests {
     #[test]
     fn slot_publish_overwrites_pending() {
         let slot = ProgramSlot::new();
-        slot.publish(RealtimeProgram::new(vec![CycleCommand::Play {
-            sample_id: 1,
-        }]));
+        slot.publish(RealtimeProgram::new(vec![play(1)]));
         slot.publish(RealtimeProgram::new(vec![
-            CycleCommand::Play { sample_id: 2 },
+            play(2),
             CycleCommand::SetMasterVolume { volume: 0.5 },
         ]));
         let program = slot.take().unwrap();
@@ -286,9 +309,7 @@ mod tests {
         let slot = ProgramSlot::new();
         let slot2 = Arc::clone(&slot);
         let handle = std::thread::spawn(move || {
-            slot2.publish(RealtimeProgram::new(vec![CycleCommand::Play {
-                sample_id: 99,
-            }]));
+            slot2.publish(RealtimeProgram::new(vec![play(99)]));
         });
         handle.join().unwrap();
         let program = slot.take().unwrap();
@@ -298,9 +319,7 @@ mod tests {
     #[test]
     fn slot_drop_cleans_pending() {
         let slot = ProgramSlot::new();
-        slot.publish(RealtimeProgram::new(vec![CycleCommand::Play {
-            sample_id: 1,
-        }]));
+        slot.publish(RealtimeProgram::new(vec![play(1)]));
         drop(slot);
     }
 
@@ -329,9 +348,7 @@ mod tests {
     #[test]
     fn runner_play_idempotent() {
         let slot = ProgramSlot::new();
-        slot.publish(RealtimeProgram::new(vec![CycleCommand::Play {
-            sample_id: 1,
-        }]));
+        slot.publish(RealtimeProgram::new(vec![play(1)]));
         let mut runner = CycleRunner::new(slot);
 
         let cmds1 = runner.tick();
@@ -347,15 +364,13 @@ mod tests {
     #[test]
     fn runner_play_100_cycles_starts_once() {
         let slot = ProgramSlot::new();
-        slot.publish(RealtimeProgram::new(vec![CycleCommand::Play {
-            sample_id: 1,
-        }]));
+        slot.publish(RealtimeProgram::new(vec![play(1)]));
         let mut runner = CycleRunner::new(slot);
 
         let mut total_play_commands = 0;
         for _ in 0..100 {
             for cmd in runner.tick() {
-                if matches!(cmd, AudioCommand::Stop { .. }) {
+                if matches!(cmd, AudioCommand::Play { .. }) {
                     total_play_commands += 1;
                 }
             }
@@ -383,15 +398,13 @@ mod tests {
     fn runner_swap_program() {
         let slot = ProgramSlot::new();
         let slot_ref = Arc::clone(&slot);
-        slot.publish(RealtimeProgram::new(vec![CycleCommand::Play {
-            sample_id: 1,
-        }]));
+        slot.publish(RealtimeProgram::new(vec![play(1)]));
         let mut runner = CycleRunner::new(slot_ref);
 
         runner.tick();
 
         slot.publish(RealtimeProgram::new(vec![
-            CycleCommand::Play { sample_id: 1 },
+            play(1),
             CycleCommand::SetVolume {
                 sample_id: 1,
                 volume: 0.3,
@@ -406,9 +419,7 @@ mod tests {
     #[test]
     fn runner_sample_finished_allows_restart() {
         let slot = ProgramSlot::new();
-        slot.publish(RealtimeProgram::new(vec![CycleCommand::Play {
-            sample_id: 1,
-        }]));
+        slot.publish(RealtimeProgram::new(vec![play(1)]));
         let mut runner = CycleRunner::new(slot);
 
         runner.tick();
@@ -422,9 +433,7 @@ mod tests {
     #[test]
     fn runner_reset_clears_state() {
         let slot = ProgramSlot::new();
-        slot.publish(RealtimeProgram::new(vec![CycleCommand::Play {
-            sample_id: 1,
-        }]));
+        slot.publish(RealtimeProgram::new(vec![play(1)]));
         let mut runner = CycleRunner::new(slot);
         runner.tick();
         assert!(runner.has_program());
@@ -446,11 +455,7 @@ mod tests {
     #[test]
     fn runner_multiple_samples() {
         let slot = ProgramSlot::new();
-        slot.publish(RealtimeProgram::new(vec![
-            CycleCommand::Play { sample_id: 1 },
-            CycleCommand::Play { sample_id: 2 },
-            CycleCommand::Play { sample_id: 3 },
-        ]));
+        slot.publish(RealtimeProgram::new(vec![play(1), play(2), play(3)]));
         let mut runner = CycleRunner::new(slot);
 
         let cmds = runner.tick();
@@ -472,9 +477,7 @@ mod tests {
 
         let w = std::thread::spawn(move || {
             for i in 0..1000 {
-                writer.publish(RealtimeProgram::new(vec![CycleCommand::Play {
-                    sample_id: i,
-                }]));
+                writer.publish(RealtimeProgram::new(vec![play(i)]));
             }
         });
 

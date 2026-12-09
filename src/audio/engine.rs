@@ -147,6 +147,7 @@ impl MixerState {
 struct AudioState {
     consumer: Consumer<AudioCommand>,
     mixer: MixerState,
+    cycle_runner: Option<super::cycle::CycleRunner>,
 }
 
 /// Fills output buffers from the mixer. Cloned into every stream the device
@@ -181,6 +182,15 @@ impl Renderer {
             if !state.mixer.process_command(cmd) {
                 alive = false;
                 break;
+            }
+        }
+
+        if alive && let Some(runner) = &mut state.cycle_runner {
+            for cmd in runner.tick() {
+                if !state.mixer.process_command(cmd) {
+                    alive = false;
+                    break;
+                }
             }
         }
 
@@ -251,6 +261,7 @@ impl AudioEngine {
         let state = AudioState {
             consumer,
             mixer: MixerState::with_output_rate(44_100),
+            cycle_runner: None,
         };
         Ok(Self {
             producer,
@@ -288,6 +299,18 @@ impl AudioEngine {
     /// A renderer that plays this engine's commands.
     pub fn renderer(&self) -> Renderer {
         self.renderer.clone()
+    }
+
+    /// Attach a cycle runner to execute a realtime program each audio cycle.
+    /// Returns the `ProgramSlot` the interpreter publishes new programs to.
+    pub fn attach_cycle_runner(&self) -> Arc<super::cycle::ProgramSlot> {
+        let slot = super::cycle::ProgramSlot::new();
+        let runner = super::cycle::CycleRunner::new(Arc::clone(&slot));
+        if let Some(mut state) = self.renderer.state.take() {
+            state.cycle_runner = Some(runner);
+            let _ = self.renderer.state.put(state);
+        }
+        slot
     }
 
     /// Send command to audio thread. Lock-free.
@@ -950,5 +973,61 @@ mod tests {
         assert!((mixer.sources[0].step - 1.0).abs() < 1e-9);
         mixer.set_output_rate(0);
         assert_eq!(mixer.output_rate, 1);
+    }
+
+    #[test]
+    fn attach_cycle_runner_returns_slot() {
+        let engine = AudioEngine::new().unwrap();
+        let slot = engine.attach_cycle_runner();
+        slot.publish(crate::audio::cycle::RealtimeProgram::new(vec![]));
+        let taken = slot.take();
+        assert!(taken.is_some());
+    }
+
+    #[test]
+    fn cycle_runner_commands_reach_mixer() {
+        use crate::audio::cycle::{CycleCommand, RealtimeProgram};
+        let engine = AudioEngine::new().unwrap();
+        let slot = engine.attach_cycle_runner();
+
+        slot.publish(RealtimeProgram::new(vec![CycleCommand::SetMasterVolume {
+            volume: 0.5,
+        }]));
+
+        let mut renderer = engine.renderer();
+        let mut out = [0.0_f32; 4];
+        renderer.render(&mut out, 2);
+
+        let state = renderer.state.take().unwrap();
+        assert!((state.mixer.master_volume - 0.5).abs() < f32::EPSILON);
+        let _ = renderer.state.put(state);
+    }
+
+    #[test]
+    fn cycle_runner_play_idempotent_across_cycles() {
+        use crate::audio::cycle::{CycleCommand, RealtimeProgram};
+        let engine = AudioEngine::new().unwrap();
+        let slot = engine.attach_cycle_runner();
+
+        slot.publish(RealtimeProgram::new(vec![CycleCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![0.0; 100]),
+            sample_rate: 22050,
+            channels: 1,
+        }]));
+
+        let mut renderer = engine.renderer();
+        let mut out = [0.0_f32; 8];
+        renderer.render(&mut out, 1);
+
+        let state = renderer.state.take().unwrap();
+        let sources_after_first = state.mixer.sources.len();
+        let _ = renderer.state.put(state);
+
+        renderer.render(&mut out, 1);
+
+        let state = renderer.state.take().unwrap();
+        assert_eq!(state.mixer.sources.len(), sources_after_first);
+        let _ = renderer.state.put(state);
     }
 }
