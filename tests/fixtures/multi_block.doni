@@ -12,5 +12,5 @@ meta {
 }
 
 realtime {
-    println << "realtime block" << endl;
+    int active = 1;
 }
