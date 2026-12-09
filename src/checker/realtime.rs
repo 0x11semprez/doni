@@ -100,30 +100,20 @@ fn check_typed_decl(
     errors: &mut Vec<DoniError>,
     call_chain: &[String],
 ) {
-    if is_heap_type(&decl.ty) {
+    let heap_label = match &decl.ty {
+        DeclType::String => Some("string"),
+        DeclType::Vector(_) => Some("vector"),
+        _ => None,
+    };
+    if let Some(label) = heap_label {
         errors.push(make_error(
             &decl.span,
-            &format!(
-                "realtime block must not declare {} (heap allocation)",
-                type_label(&decl.ty)
-            ),
+            &format!("realtime block must not declare {label} (heap allocation)"),
             call_chain,
         ));
     }
     if let Some(init) = &decl.initializer {
         check_expr(init, functions, visited, errors, call_chain);
-    }
-}
-
-fn is_heap_type(ty: &DeclType) -> bool {
-    matches!(ty, DeclType::String | DeclType::Vector(_))
-}
-
-fn type_label(ty: &DeclType) -> &'static str {
-    match ty {
-        DeclType::String => "string",
-        DeclType::Vector(_) => "vector",
-        _ => "type",
     }
 }
 
@@ -142,15 +132,15 @@ fn check_cfor(
     errors: &mut Vec<DoniError>,
     call_chain: &[String],
 ) {
-    if let Some(init) = &cf.init {
-        check_statement(init, functions, visited, errors, call_chain);
-    }
-    if let Some(cond) = &cf.condition {
-        check_expr(cond, functions, visited, errors, call_chain);
-    }
-    if let Some(step) = &cf.step {
-        check_expr(step, functions, visited, errors, call_chain);
-    }
+    cf.init
+        .as_ref()
+        .inspect(|init| check_statement(init, functions, visited, errors, call_chain));
+    cf.condition
+        .as_ref()
+        .inspect(|cond| check_expr(cond, functions, visited, errors, call_chain));
+    cf.step
+        .as_ref()
+        .inspect(|step| check_expr(step, functions, visited, errors, call_chain));
     check_statements(&cf.body, functions, visited, errors, call_chain);
 }
 
@@ -165,9 +155,10 @@ fn check_if(
         check_expr(&branch.condition, functions, visited, errors, call_chain);
         check_statements(&branch.body, functions, visited, errors, call_chain);
     }
-    if let Some(else_body) = &if_stmt.else_body {
-        check_statements(else_body, functions, visited, errors, call_chain);
-    }
+    if_stmt
+        .else_body
+        .as_ref()
+        .inspect(|body| check_statements(body, functions, visited, errors, call_chain));
 }
 
 fn check_switch(
@@ -454,5 +445,119 @@ mod tests {
         )
         .unwrap();
         assert!(check(&src).is_empty());
+    }
+
+    // --- Coverage: for-each loop (Statement::ForLoop) ---
+
+    #[test]
+    fn for_each_loop_passes() {
+        let src = "realtime {\n    for (auto& s : tracks) {\n        s.play();\n    }\n}";
+        assert!(check(src).is_empty());
+    }
+
+    // --- Coverage: C-style for with step ---
+
+    #[test]
+    fn cfor_with_step_passes() {
+        let src =
+            "realtime {\n    for (int i = 0; i < 8; i++) {\n        drums.gain(0.5);\n    }\n}";
+        assert!(check(src).is_empty());
+    }
+
+    #[test]
+    fn cfor_init_checked() {
+        let src = "realtime {\n    for (string s = \"x\"; true;) {\n        int x = 1;\n    }\n}";
+        let errs = check(src);
+        assert_eq!(errs.len(), 1);
+        assert!(errs[0].message.contains("string"));
+    }
+
+    #[test]
+    fn cfor_condition_checked() {
+        let src =
+            "realtime {\n    for (int i = 0; load(\"a.wav\"); i++) {\n        int x = 1;\n    }\n}";
+        let errs = check(src);
+        assert!(errs.iter().any(|e| e.message.contains("load()")));
+    }
+
+    #[test]
+    fn cfor_step_checked() {
+        let src = "realtime {\n    for (int i = 0; i < 8; load(\"a.wav\")) {\n        int x = 1;\n    }\n}";
+        let errs = check(src);
+        assert!(errs.iter().any(|e| e.message.contains("load()")));
+    }
+
+    #[test]
+    fn cfor_body_violation_detected() {
+        let src = "realtime {\n    for (int i = 0; i < 8; i++) {\n        println << i;\n    }\n}";
+        let errs = check(src);
+        assert_eq!(errs.len(), 1);
+        assert!(errs[0].message.contains("print"));
+    }
+
+    // --- Coverage: return statement ---
+
+    #[test]
+    fn return_in_called_function_passes() {
+        let src = "int getGain() {\n    return;\n}\nrealtime {\n    getGain();\n}";
+        assert!(check(src).is_empty());
+    }
+
+    // --- Coverage: typed decl without initializer (line 115) ---
+
+    #[test]
+    fn typed_decl_without_init_passes() {
+        let src = "realtime {\n    int x;\n}";
+        assert!(check(src).is_empty());
+    }
+
+    // --- Coverage: else body in if (line 170) ---
+
+    #[test]
+    fn if_else_body_checked() {
+        let src = "realtime {\n    if (x > 0) {\n        drums.play();\n    } e {\n        load(\"a.wav\");\n    }\n}";
+        let errs = check(src);
+        assert_eq!(errs.len(), 1);
+        assert!(errs[0].message.contains("load()"));
+    }
+
+    // --- Coverage: MemberAccess (line 221) ---
+
+    #[test]
+    fn member_access_passes() {
+        let src = "realtime {\n    int x = drums.bpm;\n}";
+        assert!(check(src).is_empty());
+    }
+
+    // --- Coverage: ErrorPropagate (line 224) ---
+
+    #[test]
+    fn error_propagate_passes() {
+        let src = "realtime {\n    drums.play()??;\n}";
+        assert!(check(src).is_empty());
+    }
+
+    // --- Coverage: Unary (line 231) ---
+
+    #[test]
+    fn unary_expr_passes() {
+        let src = "realtime {\n    int x = -1;\n}";
+        assert!(check(src).is_empty());
+    }
+
+    // --- Coverage: Assign (lines 234-235) ---
+
+    #[test]
+    fn assign_expr_passes() {
+        let src = "realtime {\n    gain = 0.5;\n}";
+        assert!(check(src).is_empty());
+    }
+
+    // --- Coverage: Index (lines 238-239) ---
+
+    #[test]
+    fn index_expr_passes() {
+        let src = "realtime {\n    int x = buf[0];\n}";
+        assert!(check(src).is_empty());
     }
 }
