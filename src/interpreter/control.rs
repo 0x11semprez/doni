@@ -188,7 +188,7 @@ mod tests {
 
     /// Run `body` inside `meta`. Returns the output lines and the error, if any.
     fn run(body: &str) -> (Vec<String>, Option<DoniError>) {
-        let source = format!("meta {{\n{body}\n}}");
+        let source = format!("constructor {{\n{body}\n}}");
         let tokens = Lexer::new(&source).tokenize().unwrap();
         let program = Parser::new(tokens).parse().unwrap();
         let mut interp = Interpreter::new(VecSink::default());
