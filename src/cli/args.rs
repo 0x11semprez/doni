@@ -17,6 +17,8 @@ pub enum Action {
     DumpAst(PathBuf),
     /// Format source files in place, or check them with `--check`.
     Format { paths: Vec<PathBuf>, check: bool },
+    /// Start a long-lived session (JSON-RPC on stdin/stdout).
+    Session,
     /// Start the interactive REPL.
     Repl,
 }
@@ -64,6 +66,7 @@ impl Cli {
                     .ok_or_else(|| "--dump-ast requires a file path".to_string())?;
                 Action::DumpAst(PathBuf::from(path))
             }
+            "session" => Action::Session,
             "fmt" => {
                 let mut check = false;
                 let mut paths = Vec::new();
@@ -103,6 +106,7 @@ Usage:
   doni -e \"<code>\"         Evaluate an inline expression
   doni --dump-tokens <f>   Lex a file and print tokens
   doni --dump-ast <f>      Parse a file and print the AST
+  doni session             Start a long-lived session (JSON-RPC)
   doni fmt [--check] <f>…  Format files in place (--check: only report)
 
 Options:
@@ -226,6 +230,12 @@ mod tests {
     fn dump_ast_missing_path() {
         let err = parse(&["--dump-ast"]).unwrap_err();
         assert!(err.contains("requires"));
+    }
+
+    #[test]
+    fn session_command() {
+        let cli = parse(&["session"]).unwrap();
+        assert_eq!(cli.action, Action::Session);
     }
 
     #[test]

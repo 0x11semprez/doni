@@ -811,3 +811,110 @@ fn realtime_allows_safe_code() {
         .assert()
         .success();
 }
+
+// --- Session mode ---
+
+fn session_msg(body: &str) -> String {
+    format!("Content-Length: {}\r\n\r\n{}", body.len(), body)
+}
+
+fn session_rpc(id: u64, method: &str, params: serde_json::Value) -> String {
+    let body = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": method,
+        "params": params,
+    });
+    session_msg(&body.to_string())
+}
+
+fn session_rpc_no_params(id: u64, method: &str) -> String {
+    let body = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": method,
+    });
+    session_msg(&body.to_string())
+}
+
+#[test]
+fn session_eval_and_shutdown() {
+    let input = format!(
+        "{}{}",
+        session_rpc(
+            1,
+            "doni/eval",
+            serde_json::json!({"source": "meta { println << \"session works\" << endl; }"}),
+        ),
+        session_rpc_no_params(2, "doni/shutdown"),
+    );
+
+    doni()
+        .args(["session"])
+        .env("DONI_NO_AUDIO", "1")
+        .write_stdin(input)
+        .assert()
+        .success()
+        .stdout(
+            predicate::str::contains("\"status\":\"ok\"")
+                .and(predicate::str::contains("session works")),
+        );
+}
+
+#[test]
+fn session_eval_error_returns_diagnostics() {
+    let input = format!(
+        "{}{}",
+        session_rpc(
+            1,
+            "doni/eval",
+            serde_json::json!({"source": "meta { broken }}}"}),
+        ),
+        session_rpc_no_params(2, "doni/shutdown"),
+    );
+
+    doni()
+        .args(["session"])
+        .env("DONI_NO_AUDIO", "1")
+        .write_stdin(input)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"diagnostics\""));
+}
+
+#[test]
+fn session_stop_and_shutdown() {
+    let input = format!(
+        "{}{}",
+        session_rpc_no_params(1, "doni/stop"),
+        session_rpc_no_params(2, "doni/shutdown"),
+    );
+
+    doni()
+        .args(["session"])
+        .env("DONI_NO_AUDIO", "1")
+        .write_stdin(input)
+        .assert()
+        .success()
+        .stdout(
+            predicate::str::contains("\"status\":\"stopped\"")
+                .and(predicate::str::contains("\"status\":\"shutdown\"")),
+        );
+}
+
+#[test]
+fn session_unknown_method() {
+    let input = format!(
+        "{}{}",
+        session_rpc_no_params(1, "doni/bogus"),
+        session_rpc_no_params(2, "doni/shutdown"),
+    );
+
+    doni()
+        .args(["session"])
+        .env("DONI_NO_AUDIO", "1")
+        .write_stdin(input)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("-32601"));
+}
