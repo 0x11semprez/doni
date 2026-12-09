@@ -71,7 +71,6 @@ mod tests {
     fn is_stdlib_known() {
         assert!(is_stdlib("abs"));
         assert!(is_stdlib("load"));
-        assert!(is_stdlib("plugin_list"));
         assert!(!is_stdlib("unknown_fn"));
     }
 

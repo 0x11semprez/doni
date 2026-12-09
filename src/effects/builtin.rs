@@ -1,4 +1,4 @@
-//! Built-in pure-Rust audio effects that bypass the C++ FFI plugin path.
+//! Built-in pure-Rust audio effects.
 //!
 //! Each effect implements the [`Effect`] trait: process an f32 audio buffer
 //! and accept named parameters at runtime.

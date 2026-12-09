@@ -16,7 +16,7 @@ pub fn from_doni_error(err: &DoniError, uri: &Url) -> Diagnostic {
 
     let severity = Some(match err.kind {
         ErrorKind::Syntax | ErrorKind::Runtime | ErrorKind::Io => DiagnosticSeverity::ERROR,
-        ErrorKind::Audio | ErrorKind::SampleLoad | ErrorKind::Plugin => DiagnosticSeverity::WARNING,
+        ErrorKind::Audio | ErrorKind::SampleLoad => DiagnosticSeverity::WARNING,
         ErrorKind::Analysis => DiagnosticSeverity::INFORMATION,
     });
 

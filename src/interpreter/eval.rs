@@ -515,8 +515,7 @@ impl<S: CommandSink> Interpreter<S> {
     }
 
     fn method_reverb(&mut self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
-        // Reverb is an effect — for now, validate args and return the object unchanged.
-        // Real effect processing happens via the C++ plugin system.
+        // Validate args and return the object unchanged until live realtime is wired.
         if call.args.is_empty() {
             return Err(runtime_error(
                 &call.span,
@@ -535,7 +534,7 @@ impl<S: CommandSink> Interpreter<S> {
     }
 
     fn method_delay(&mut self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
-        // Similar to reverb — validated but deferred to plugin system.
+        // Validate args and return the object unchanged until live realtime is wired.
         if call.args.is_empty() {
             return Err(runtime_error(
                 &call.span,
