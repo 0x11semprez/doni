@@ -811,3 +811,50 @@ fn realtime_allows_safe_code() {
         .assert()
         .success();
 }
+
+// --- Meta checker ---
+
+#[test]
+fn meta_rejects_play() {
+    doni()
+        .args(["-e", "meta { drums.play(); }"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("play()").and(predicate::str::contains("mutates")));
+}
+
+#[test]
+fn meta_rejects_load() {
+    doni()
+        .args(["-e", "meta { load(\"x.wav\"); }"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("load()").and(predicate::str::contains("file I/O")));
+}
+
+#[test]
+fn meta_rejects_gain() {
+    doni()
+        .args(["-e", "meta { drums.gain(0.5); }"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("gain()"));
+}
+
+#[test]
+fn meta_allows_println() {
+    doni()
+        .args(["-e", "meta { println << \"hello meta\"; }"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello meta"));
+}
+
+#[test]
+fn meta_allows_analysis() {
+    doni()
+        .args(["-e", "meta { int x = 42; println << x; }"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("42"));
+}
