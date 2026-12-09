@@ -1,7 +1,7 @@
 # Doni
 
 A language for live sound mixing, sample analysis, and audio effects.
-Rust core + C++ effects via FFI plugin system.
+Rust core with built-in audio effects.
 
 ## Build
 
@@ -18,7 +18,7 @@ cargo fmt --check
 - **Hard real-time audio thread**: no allocations, no locks, no I/O in audio callback.
 - **Lock-free communication**: `rtrb` SPSC ring buffer between interpreter and audio thread.
 - **3-thread model**: interpreter thread, audio thread (cpal), file I/O thread.
-- **C++ effects**: dynamic plugins (.so/.dylib) loaded via `libloading`. Built with `cc` crate in `build.rs`.
+- **Built-in effects**: Gain, Delay, Reverb, EQ implemented in pure Rust.
 
 ## Module layout
 
@@ -27,7 +27,7 @@ src/
   audio/     — cpal backend, engine, mixing, ring buffer commands
   sample/    — sample loading via symphonia, Sample struct
   analysis/  — sample info (duration, rate, channels, BPM, key)
-  effects/   — C++ plugin loading, Effect trait, FFI bridge
+  effects/   — built-in Rust effects, Effect trait
   error/     — rich error types with line/column and suggestions
 ```
 
@@ -39,8 +39,7 @@ Lexer, parser, interpreter, and REPL modules will be added when syntax is finali
 - Every change goes through issue + branch + PR. Never commit directly to main.
 - Every module must have unit tests. Integration tests in `tests/`. E2E tests with `assert_cmd`.
 - Audio thread code must be `#[inline]` where hot, zero-allocation, lock-free.
-- C++ effects expose flat C interface: `create()`, `destroy()`, `process()`, `set_param()`.
-- Plugin discovery: `~/.doni/plugins/` + `DONI_PLUGIN_PATH` env var.
+- Effects are pure Rust, real-time safe: no allocations, no locks, no I/O in `process`.
 - All clippy lints must pass with `-D warnings`.
 - `cargo fmt` enforced.
 

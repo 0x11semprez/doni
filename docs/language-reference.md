@@ -247,13 +247,7 @@ sound s = load("samples/kick.wav");
 
 **info(sample)** — Get analysis info for a loaded sample. Returns duration, sample rate, channel count, estimated BPM, and detected musical key.
 
-**plugin_list()** — List available C++ effect plugins found in `~/.doni/plugins/` and `DONI_PLUGIN_PATH`.
-
-**plugin_path()** — Show the directories searched for plugins.
-
 ## Effects
-
-### Built-in effects
 
 Doni ships with four built-in effects:
 
@@ -276,18 +270,7 @@ Doni ships with four built-in effects:
 - `gain`: boost/cut in dB
 - `q`: bandwidth (higher = narrower)
 
-### C++ plugins
-
-Custom effects are C++ shared libraries (.so on Linux, .dylib on macOS) that expose a flat C interface:
-
-```c
-void* create();
-void destroy(void* state);
-void process(void* state, float* buffer, int num_samples);
-void set_param(void* state, const char* name, float value);
-```
-
-Place compiled plugins in `~/.doni/plugins/` or set `DONI_PLUGIN_PATH` to additional directories.
+All effects are implemented in Rust. New effects are added in `src/effects/builtin.rs`.
 
 ## Error handling
 
