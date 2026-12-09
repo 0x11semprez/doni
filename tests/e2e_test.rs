@@ -543,6 +543,29 @@ fn fmt_unwritable_file_fails() {
     }
 }
 
+#[test]
+fn fmt_normalizes_crlf() {
+    let file = temp_doni("meta {\r\n    println << 1\r\n}\r\n");
+    doni()
+        .args(["fmt", "--check"])
+        .arg(file.path())
+        .assert()
+        .success();
+}
+
+#[test]
+fn fmt_rewrites_crlf_file() {
+    let file = temp_doni("meta {\r\nprintln<<1\r\n}\r\n");
+    doni()
+        .args(["fmt"])
+        .arg(file.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("formatted"));
+    let contents = std::fs::read_to_string(file.path()).unwrap();
+    assert_eq!(contents, "meta {\n    println << 1\n}\n");
+}
+
 // --- Playback ---
 
 #[test]
