@@ -101,13 +101,19 @@ fn format_files(paths: &[std::path::PathBuf], check: bool) -> ExitCode {
     let mut unformatted = false;
 
     for path in paths {
-        let source = match std::fs::read_to_string(path) {
+        let raw = match std::fs::read_to_string(path) {
             Ok(s) => s,
             Err(e) => {
                 eprintln!("error: cannot read '{}': {e}", path.display());
                 failed = true;
                 continue;
             }
+        };
+
+        let source = if raw.contains('\r') {
+            std::borrow::Cow::Owned(raw.replace('\r', ""))
+        } else {
+            std::borrow::Cow::Borrowed(raw.as_str())
         };
 
         let formatted = match doni::formatter::format_source(&source) {

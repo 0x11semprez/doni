@@ -17,7 +17,14 @@ pub const INDENT_WIDTH: usize = 4;
 /// Returns the formatted text, always ending with a single newline. Fails if
 /// the source does not lex.
 pub fn format_source(source: &str) -> Result<String, DoniError> {
-    let tokens = Lexer::new(source).tokenize()?;
+    let normalized;
+    let input = if source.contains('\r') {
+        normalized = source.replace('\r', "");
+        &normalized
+    } else {
+        source
+    };
+    let tokens = Lexer::new(input).tokenize()?;
     let formatted = layout(&tokens);
 
     verify(&tokens, formatted)
@@ -302,6 +309,13 @@ mod tests {
         let input = "meta {\nx=a+b*(c-1)\nxs [ i ] ++\ny = ! ok&&x>=2\n}\n";
         let expected = "meta {\n    x = a + b * (c - 1)\n    xs[i]++\n    y = !ok && x >= 2\n}\n";
         assert_eq!(fmt(input), expected);
+    }
+
+    #[test]
+    fn normalizes_crlf() {
+        let crlf = "meta {\r\n    print << 1\r\n}\r\n";
+        let lf = "meta {\n    print << 1\n}\n";
+        assert_eq!(fmt(crlf), lf);
     }
 
     #[test]
