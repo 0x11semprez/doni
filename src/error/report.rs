@@ -22,7 +22,6 @@ pub enum ErrorKind {
     Audio,
     SampleLoad,
     Analysis,
-    Plugin,
     Io,
 }
 
@@ -41,8 +40,6 @@ pub enum ErrorCode {
     E005,
     /// Audio device error
     E006,
-    /// Plugin load error
-    E007,
     /// Duplicate block (constructor, meta, realtime)
     E008,
     /// Missing required argument
@@ -61,7 +58,6 @@ impl ErrorCode {
             Self::E004 => "E004",
             Self::E005 => "E005",
             Self::E006 => "E006",
-            Self::E007 => "E007",
             Self::E008 => "E008",
             Self::E009 => "E009",
             Self::E010 => "E010",
@@ -166,7 +162,6 @@ impl DoniError {
             ErrorKind::Audio => "audio error",
             ErrorKind::SampleLoad => "sample load error",
             ErrorKind::Analysis => "analysis error",
-            ErrorKind::Plugin => "plugin error",
             ErrorKind::Io => "io error",
         }
     }
@@ -357,7 +352,6 @@ mod tests {
             (ErrorKind::Audio, "audio error"),
             (ErrorKind::SampleLoad, "sample load error"),
             (ErrorKind::Analysis, "analysis error"),
-            (ErrorKind::Plugin, "plugin error"),
             (ErrorKind::Io, "io error"),
         ];
         for (kind, expected_label) in kinds {
@@ -435,7 +429,6 @@ mod tests {
             (ErrorCode::E004, "E004"),
             (ErrorCode::E005, "E005"),
             (ErrorCode::E006, "E006"),
-            (ErrorCode::E007, "E007"),
             (ErrorCode::E008, "E008"),
             (ErrorCode::E009, "E009"),
             (ErrorCode::E010, "E010"),
@@ -609,8 +602,8 @@ mod tests {
 
     #[test]
     fn builder_chain_with_code_and_related() {
-        let err = DoniError::new(ErrorKind::Plugin, "load failed")
-            .with_code(ErrorCode::E007)
+        let err = DoniError::new(ErrorKind::Audio, "device failed")
+            .with_code(ErrorCode::E006)
             .with_location(SourceLocation {
                 line: 1,
                 column: 1,
@@ -624,15 +617,15 @@ mod tests {
                     file: None,
                     source_line: None,
                 },
-                "plugin path here",
+                "device config here",
             )
-            .with_context("in plugin loader")
+            .with_context("in audio engine")
             .with_suggestion(Suggestion {
-                message: "check plugin path".to_string(),
+                message: "check audio device".to_string(),
                 replacement: None,
             });
 
-        assert_eq!(err.code, Some(ErrorCode::E007));
+        assert_eq!(err.code, Some(ErrorCode::E006));
         assert_eq!(err.related.len(), 1);
         assert_eq!(err.context.len(), 1);
         assert_eq!(err.suggestions.len(), 1);
@@ -737,7 +730,7 @@ mod tests {
 
     #[test]
     fn error_clone() {
-        let err = DoniError::new(ErrorKind::Plugin, "load failed")
+        let err = DoniError::new(ErrorKind::Audio, "device failed")
             .with_location(SourceLocation {
                 line: 1,
                 column: 1,

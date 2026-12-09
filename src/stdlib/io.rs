@@ -1,5 +1,4 @@
 use crate::analysis;
-use crate::effects::PluginLoader;
 use crate::error::{DoniError, ErrorKind};
 use crate::interpreter::Value;
 use crate::sample::SampleLoader;
@@ -19,8 +18,6 @@ pub fn call(name: &str, args: &[Value], base_dir: Option<&Path>) -> Result<Value
     match name {
         "load" => eval_load(args, base_dir),
         "info" => eval_info(args),
-        "plugin_list" => eval_plugin_list(args),
-        "plugin_path" => eval_plugin_path(args),
         _ => Err(DoniError::new(
             ErrorKind::Runtime,
             format!("unknown io function '{name}'"),
@@ -30,7 +27,7 @@ pub fn call(name: &str, args: &[Value], base_dir: Option<&Path>) -> Result<Value
 
 /// All I/O function names for registration.
 pub fn names() -> &'static [&'static str] {
-    &["load", "info", "plugin_list", "plugin_path"]
+    &["load", "info"]
 }
 
 fn resolve_path(path_str: &str, base_dir: Option<&Path>) -> PathBuf {
@@ -114,66 +111,6 @@ fn bpm_label(bpm: Option<f64>) -> String {
     bpm.map_or_else(|| "unknown".to_string(), |b| format!("{b:.1}"))
 }
 
-fn eval_plugin_list(args: &[Value]) -> Result<Value, DoniError> {
-    if !args.is_empty() {
-        return Err(DoniError::new(
-            ErrorKind::Runtime,
-            format!("plugin_list() takes 0 arguments, got {}", args.len()),
-        ));
-    }
-    let names = plugin_names(&PluginLoader::discover());
-    Ok(Value::String(names.join(", ")))
-}
-
-fn eval_plugin_path(args: &[Value]) -> Result<Value, DoniError> {
-    let name = match args {
-        [Value::String(s)] => s,
-        [other] => {
-            return Err(DoniError::new(
-                ErrorKind::Runtime,
-                format!("plugin_path() expected string, got {}", other.type_name()),
-            ));
-        }
-        _ => {
-            return Err(DoniError::new(
-                ErrorKind::Runtime,
-                format!("plugin_path() takes 1 argument (name), got {}", args.len()),
-            ));
-        }
-    };
-
-    plugin_path_value(&PluginLoader::discover(), name)
-}
-
-fn plugin_path_value(paths: &[PathBuf], name: &str) -> Result<Value, DoniError> {
-    find_plugin(paths, name)
-        .map(|path| Value::String(path.display().to_string()))
-        .ok_or_else(|| {
-            DoniError::new(
-                ErrorKind::Plugin,
-                format!("plugin '{name}' not found in search paths"),
-            )
-        })
-}
-
-fn plugin_names(paths: &[PathBuf]) -> Vec<String> {
-    paths
-        .iter()
-        .filter_map(|p| plugin_name(p))
-        .map(str::to_string)
-        .collect()
-}
-
-/// Plugin name from its file: `libreverb.so` and `reverb.dylib` are both `reverb`.
-fn plugin_name(path: &Path) -> Option<&str> {
-    let stem = path.file_stem()?.to_str()?;
-    Some(stem.strip_prefix("lib").unwrap_or(stem))
-}
-
-fn find_plugin<'a>(paths: &'a [PathBuf], name: &str) -> Option<&'a PathBuf> {
-    paths.iter().find(|p| plugin_name(p) == Some(name))
-}
-
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[allow(
@@ -245,34 +182,6 @@ mod tests {
     }
 
     #[test]
-    fn plugin_list_returns_string() {
-        let result = call("plugin_list", &[], None).unwrap();
-        assert!(matches!(result, Value::String(_)));
-    }
-
-    #[test]
-    fn plugin_list_wrong_args_errors() {
-        let result = call("plugin_list", &[Value::Int(1)], None);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn plugin_path_missing_plugin_errors() {
-        let result = call(
-            "plugin_path",
-            &[Value::String("nonexistent_plugin_xyz".to_string())],
-            None,
-        );
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn plugin_path_wrong_type_errors() {
-        let result = call("plugin_path", &[Value::Int(1)], None);
-        assert!(result.is_err());
-    }
-
-    #[test]
     fn unknown_function_errors() {
         let result = call("read_dir", &[], None);
         assert!(result.is_err());
@@ -299,11 +208,9 @@ mod tests {
     #[test]
     fn names_contains_all() {
         let n = names();
-        assert_eq!(n.len(), 4);
+        assert_eq!(n.len(), 2);
         assert!(n.contains(&"load"));
         assert!(n.contains(&"info"));
-        assert!(n.contains(&"plugin_list"));
-        assert!(n.contains(&"plugin_path"));
     }
 
     #[test]
@@ -326,40 +233,6 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(value, Value::Sound { ref name, .. } if name == "a.wav"));
-    }
-
-    #[test]
-    fn plugin_path_requires_one_argument() {
-        let err = call("plugin_path", &[], None).unwrap_err();
-        assert!(err.message.contains("takes 1 argument"));
-    }
-
-    #[test]
-    fn plugin_names_strip_lib_prefix() {
-        assert_eq!(plugin_name(Path::new("/p/libreverb.so")), Some("reverb"));
-        assert_eq!(plugin_name(Path::new("/p/eq.dylib")), Some("eq"));
-        assert_eq!(plugin_name(Path::new("/")), None);
-    }
-
-    #[test]
-    fn find_plugin_by_name() {
-        let paths = [
-            PathBuf::from("/p/libreverb.so"),
-            PathBuf::from("/p/eq.dylib"),
-        ];
-        assert_eq!(find_plugin(&paths, "eq"), Some(&paths[1]));
-        assert_eq!(find_plugin(&paths, "delay"), None);
-    }
-
-    #[test]
-    fn plugin_names_and_path_from_paths() {
-        let paths = [
-            PathBuf::from("/p/libreverb.so"),
-            PathBuf::from("/p/eq.dylib"),
-        ];
-        assert_eq!(plugin_names(&paths), ["reverb", "eq"]);
-        let found = plugin_path_value(&paths, "reverb").unwrap();
-        assert!(matches!(found, Value::String(ref s) if s == "/p/libreverb.so"));
     }
 
     #[test]
