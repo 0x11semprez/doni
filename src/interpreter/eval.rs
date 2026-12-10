@@ -132,6 +132,10 @@ impl<S: CommandSink> Interpreter<S> {
         if let Some(first) = rt_errors.into_iter().next() {
             return Err(first);
         }
+        let meta_errors = crate::checker::check_meta(program);
+        if let Some(first) = meta_errors.into_iter().next() {
+            return Err(first);
+        }
 
         // Resolve use declarations
         for use_decl in &program.uses {
@@ -1202,14 +1206,14 @@ mod tests {
 
     #[test]
     fn gain_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".gain(1.0) << endl; }");
+        let result = run_source("constructor { println << \"x\".gain(1.0) << endl; }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn reverb_no_args_errors() {
-        let result = run_source("meta { println << \"x\".reverb() << endl; }");
+        let result = run_source("constructor { println << \"x\".reverb() << endl; }");
         assert!(result.is_err());
         assert!(
             result
@@ -1221,7 +1225,7 @@ mod tests {
 
     #[test]
     fn delay_no_args_errors() {
-        let result = run_source("meta { println << \"x\".delay() << endl; }");
+        let result = run_source("constructor { println << \"x\".delay() << endl; }");
         assert!(result.is_err());
         assert!(
             result
@@ -1337,14 +1341,14 @@ mod tests {
 
     #[test]
     fn play_method_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".play() << endl; }");
+        let result = run_source("constructor { println << \"x\".play() << endl; }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn stop_method_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".stop() << endl; }");
+        let result = run_source("constructor { println << \"x\".stop() << endl; }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
@@ -1390,14 +1394,14 @@ mod tests {
 
     #[test]
     fn reverb_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".reverb(0.5) << endl; }");
+        let result = run_source("constructor { println << \"x\".reverb(0.5) << endl; }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn delay_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".delay(0.5) << endl; }");
+        let result = run_source("constructor { println << \"x\".delay(0.5) << endl; }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
@@ -1425,10 +1429,9 @@ mod tests {
         (dir, path.display().to_string())
     }
 
-    fn run_with_sound(frames: usize, meta: &str) -> Result<(VecSink, Output), DoniError> {
+    fn run_with_sound(frames: usize, body: &str) -> Result<(VecSink, Output), DoniError> {
         let (_dir, path) = wav_fixture(frames);
-        let source =
-            format!("constructor {{\n    sound s = load(\"{path}\")\n}}\nmeta {{\n{meta}\n}}\n");
+        let source = format!("constructor {{\n    sound s = load(\"{path}\")\n{body}\n}}\n");
         run_source(&source).map(|(_, sink, output)| (sink, output))
     }
 
