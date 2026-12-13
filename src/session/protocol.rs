@@ -192,7 +192,7 @@ mod tests {
         let raw = r#"{"jsonrpc":"2.0","id":1,"method":"doni/eval","params":{"source":"meta {}"}}"#;
         let req: Request = serde_json::from_str(raw).unwrap();
         assert_eq!(req.method, "doni/eval");
-        assert_eq!(req.params["source"], "meta {}");
+        assert_eq!(req.params.get("source").unwrap(), "meta {}");
     }
 
     #[test]
@@ -220,5 +220,16 @@ mod tests {
         let mut reader = io::BufReader::new(raw.as_bytes());
         assert_eq!(read_message(&mut reader).unwrap().unwrap(), "{}");
         assert_eq!(read_message(&mut reader).unwrap().unwrap(), "true");
+    }
+
+    #[test]
+    fn invalid_utf8_body_returns_error() {
+        let body: &[u8] = &[0xff, 0xfe];
+        let header = format!("Content-Length: {}\r\n\r\n", body.len());
+        let mut data = header.into_bytes();
+        data.extend_from_slice(body);
+        let mut reader = io::BufReader::new(&data[..]);
+        let err = read_message(&mut reader).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
     }
 }

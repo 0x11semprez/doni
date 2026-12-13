@@ -818,7 +818,7 @@ fn session_msg(body: &str) -> String {
     format!("Content-Length: {}\r\n\r\n{}", body.len(), body)
 }
 
-fn session_rpc(id: u64, method: &str, params: serde_json::Value) -> String {
+fn session_rpc(id: u64, method: &str, params: &serde_json::Value) -> String {
     let body = serde_json::json!({
         "jsonrpc": "2.0",
         "id": id,
@@ -844,7 +844,7 @@ fn session_eval_and_shutdown() {
         session_rpc(
             1,
             "doni/eval",
-            serde_json::json!({"source": "meta { println << \"session works\" << endl; }"}),
+            &serde_json::json!({"source": "meta { println << \"session works\" << endl; }"}),
         ),
         session_rpc_no_params(2, "doni/shutdown"),
     );
@@ -868,7 +868,7 @@ fn session_eval_error_returns_diagnostics() {
         session_rpc(
             1,
             "doni/eval",
-            serde_json::json!({"source": "meta { broken }}}"}),
+            &serde_json::json!({"source": "meta { broken }}}"}),
         ),
         session_rpc_no_params(2, "doni/shutdown"),
     );

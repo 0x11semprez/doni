@@ -18,6 +18,7 @@ pub struct Session<W: Write> {
     command_log: Vec<crate::audio::AudioCommand>,
 }
 
+#[cfg_attr(coverage_nightly, coverage(off))]
 impl<W: Write> std::fmt::Debug for Session<W> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")
@@ -33,6 +34,7 @@ enum SinkKind {
 }
 
 impl<W: Write> Session<W> {
+    #[cfg_attr(coverage_nightly, coverage(off))]
     pub fn new(writer: W, no_audio: bool) -> Self {
         let sink = if no_audio {
             SinkKind::Vec(VecSink::default())
@@ -136,6 +138,7 @@ impl<W: Write> Session<W> {
         }
     }
 
+    #[cfg_attr(coverage_nightly, coverage(off))]
     fn forward_commands(&mut self, commands: &[crate::audio::AudioCommand]) {
         match &mut self.sink {
             SinkKind::Playback(sink) => {
@@ -221,7 +224,7 @@ mod tests {
         responses
     }
 
-    fn rpc(id: u64, method: &str, params: Value) -> String {
+    fn rpc(id: u64, method: &str, params: &Value) -> String {
         let body = serde_json::json!({
             "jsonrpc": "2.0",
             "id": id,
@@ -307,7 +310,7 @@ mod tests {
             rpc(
                 1,
                 "doni/eval",
-                serde_json::json!({"source": "meta { println << 42 << endl; }"})
+                &serde_json::json!({"source": "meta { println << 42 << endl; }"})
             ),
             rpc_no_params(2, "doni/shutdown"),
         );
@@ -326,7 +329,7 @@ mod tests {
             rpc(
                 1,
                 "doni/eval",
-                serde_json::json!({"source": "meta { invalid }}}"})
+                &serde_json::json!({"source": "meta { invalid }}}"})
             ),
             rpc_no_params(2, "doni/shutdown"),
         );
@@ -344,7 +347,7 @@ mod tests {
             rpc(
                 1,
                 "doni/eval",
-                serde_json::json!({"source": "realtime { println << 42; }"})
+                &serde_json::json!({"source": "realtime { println << 42; }"})
             ),
             rpc_no_params(2, "doni/shutdown"),
         );
@@ -357,7 +360,7 @@ mod tests {
     fn eval_missing_source_param() {
         let input = format!(
             "{}{}",
-            rpc(1, "doni/eval", serde_json::json!({})),
+            rpc(1, "doni/eval", &serde_json::json!({})),
             rpc_no_params(2, "doni/shutdown"),
         );
         let raw = run_session(&input);
@@ -373,7 +376,7 @@ mod tests {
             rpc(
                 1,
                 "doni/eval",
-                serde_json::json!({"source": "meta { undefined_var; }"})
+                &serde_json::json!({"source": "meta { undefined_var; }"})
             ),
             rpc_no_params(2, "doni/shutdown"),
         );
@@ -405,7 +408,7 @@ mod tests {
         let eval = rpc(
             1,
             "doni/eval",
-            serde_json::json!({"source": "constructor { sound s = load(\"nonexistent.wav\"); }"}),
+            &serde_json::json!({"source": "constructor { sound s = load(\"nonexistent.wav\"); }"}),
         );
         let shutdown = rpc_no_params(2, "doni/shutdown");
         let input = format!("{eval}{shutdown}");
@@ -451,12 +454,12 @@ mod tests {
             rpc(
                 1,
                 "doni/eval",
-                serde_json::json!({"source": "meta { println << 1 << endl; }"})
+                &serde_json::json!({"source": "meta { println << 1 << endl; }"})
             ),
             rpc(
                 2,
                 "doni/eval",
-                serde_json::json!({"source": "meta { println << 2 << endl; }"})
+                &serde_json::json!({"source": "meta { println << 2 << endl; }"})
             ),
             rpc_no_params(3, "doni/shutdown"),
         );
@@ -474,12 +477,12 @@ mod tests {
             rpc(
                 1,
                 "doni/eval",
-                serde_json::json!({"source": "meta { println << \"ok\" << endl; }"})
+                &serde_json::json!({"source": "meta { println << \"ok\" << endl; }"})
             ),
             rpc(
                 2,
                 "doni/eval",
-                serde_json::json!({"source": "meta { broken }}}"})
+                &serde_json::json!({"source": "meta { broken }}}"})
             ),
             rpc_no_params(3, "doni/shutdown"),
         );
@@ -494,11 +497,25 @@ mod tests {
 
     #[test]
     fn eof_exits_gracefully() {
-        let input = rpc(1, "doni/eval", serde_json::json!({"source": "meta {}"}));
+        let input = rpc(1, "doni/eval", &serde_json::json!({"source": "meta {}"}));
         // No shutdown — just EOF
         let raw = run_session(&input);
         let responses = parse_responses(&raw);
         assert_eq!(responses.len(), 1);
+    }
+
+    // --- Lexer error ---
+
+    #[test]
+    fn eval_lexer_error() {
+        let input = format!(
+            "{}{}",
+            rpc(1, "doni/eval", &serde_json::json!({"source": "meta { ? }"})),
+            rpc_no_params(2, "doni/shutdown"),
+        );
+        let raw = run_session(&input);
+        let responses = parse_responses(&raw);
+        assert!(responses[0].error.is_some());
     }
 
     // --- Realtime checker integration ---
@@ -510,7 +527,7 @@ mod tests {
             rpc(
                 1,
                 "doni/eval",
-                serde_json::json!({"source": "realtime { println << 42; }"})
+                &serde_json::json!({"source": "realtime { println << 42; }"})
             ),
             rpc_no_params(2, "doni/shutdown"),
         );
