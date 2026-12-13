@@ -15,6 +15,7 @@ symphonia = { version = "0.5", features = ["all"] }
 tower-lsp = "0.20"
 tokio = { version = "1", features = ["rt", "macros", "io-std"] }
 serde_json = "1"
+serde = { version = "1.0.230", features = ["derive"] }
 
 [[bin]]
 name = "doni-lsp"

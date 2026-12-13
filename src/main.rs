@@ -4,6 +4,7 @@ use doni::lexer::Lexer;
 use doni::parser::parse::Parser;
 use doni::repl::Repl;
 use doni::runtime::PlaybackSink;
+use doni::session::Session;
 use std::process::ExitCode;
 
 #[allow(clippy::print_stdout, clippy::print_stderr)]
@@ -31,6 +32,7 @@ fn main() -> ExitCode {
         Action::DumpTokens(path) => dump_tokens(&path),
         Action::DumpAst(path) => dump_ast(&path),
         Action::Format { paths, check } => format_files(&paths, check),
+        Action::Session => run_session_mode(),
         Action::Repl => match Repl::new().run() {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
@@ -39,6 +41,16 @@ fn main() -> ExitCode {
             }
         },
     }
+}
+
+fn run_session_mode() -> ExitCode {
+    let no_audio = std::env::var("DONI_NO_AUDIO").is_ok_and(|v| !v.is_empty() && v != "0");
+    let stdout = std::io::stdout().lock();
+    let mut session = Session::new(stdout, no_audio);
+    let stdin = std::io::stdin().lock();
+    let mut reader = std::io::BufReader::new(stdin);
+    session.run(&mut reader);
+    ExitCode::SUCCESS
 }
 
 #[allow(clippy::print_stdout, clippy::print_stderr)]
