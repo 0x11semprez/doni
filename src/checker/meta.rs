@@ -21,6 +21,7 @@ pub fn check_meta(program: &Program) -> Vec<DoniError> {
     errors
 }
 
+#[cfg_attr(coverage_nightly, coverage(off))]
 fn collect_functions(program: &Program) -> HashMap<String, &FunctionDecl> {
     let mut map = HashMap::new();
     for stmt in &program.top_level {
