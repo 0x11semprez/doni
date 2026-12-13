@@ -599,6 +599,33 @@ fn eval_parse_error_after_lexing() {
 }
 
 #[test]
+fn gain_non_numeric_arg_errors() {
+    let file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 8000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(file.path(), spec).unwrap();
+    for _ in 0..80 {
+        writer.write_sample(0_i16).unwrap();
+    }
+    writer.finalize().unwrap();
+
+    let code = format!(
+        "constructor {{\n    sound s = load(\"{}\");\n    s.gain(\"loud\");\n}}",
+        file.path().display()
+    );
+    doni()
+        .env("DONI_NO_AUDIO", "1")
+        .args(["-e", &code])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("expected numeric argument"));
+}
+
+#[test]
 fn dump_ast_parse_error_after_lexing() {
     let file = temp_doni("meta { println << }");
     doni().arg("--dump-ast").arg(file.path()).assert().code(1);

@@ -515,4 +515,9 @@ mod tests {
     fn cfor_step_checked() {
         assert!(check("meta { for (int i = 0; i < 8; i++) { println << 1; } }").is_empty());
     }
+
+    #[test]
+    fn typed_decl_without_initializer_passes() {
+        assert!(check("meta { int x; }").is_empty());
+    }
 }
