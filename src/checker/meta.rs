@@ -520,4 +520,10 @@ mod tests {
     fn typed_decl_without_initializer_passes() {
         assert!(check("meta { int x; }").is_empty());
     }
+
+    #[test]
+    fn collect_functions_builds_map() {
+        let src = "void helper() { println << 1; }\nmeta { helper(); }";
+        assert!(check(src).is_empty());
+    }
 }
