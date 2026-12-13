@@ -35,13 +35,37 @@ Lexer, parser, interpreter, and REPL modules will be added when syntax is finali
 
 ## Rules
 
-- No `Co-Authored-By` in commits. Ever.
+### Git hygiene (hard rules, no exceptions)
+
+- No `Co-Authored-By` in commits. Ever. No Claude, no AI mention, no bot email.
+- Commit messages and PR descriptions are written for humans. Clear, concise, no AI attribution.
+- Use the humanizer skill for all text going to GitHub (commits, PRs, issues).
 - Every change goes through issue + branch + PR. Never commit directly to main.
+- Never merge a PR where CI has not fully passed. If runners time out, rerun and wait.
+- If CI fails, fix the failure before merging. A strict CI exists for a reason.
+
+### Architecture decisions
+
+- Every architectural decision (new modules, public APIs, protocol choices, thread model changes) must be validated by the owner before implementation.
+- Do not make autonomous design choices on structural changes. Present the approach and wait.
+
+### DSP ownership
+
+- DSP effects and DJ transitions belong to the owner (JUCE implementation). Do not implement audio processing, effect algorithms, or transition logic.
+- Implement surrounding infrastructure (APIs, placeholders, interface tests) but leave signal processing empty.
+
+### Code quality
+
 - Every module must have unit tests. Integration tests in `tests/`. E2E tests with `assert_cmd`.
 - Audio thread code must be `#[inline]` where hot, zero-allocation, lock-free.
 - Effects are pure Rust, real-time safe: no allocations, no locks, no I/O in `process`.
 - All clippy lints must pass with `-D warnings`.
 - `cargo fmt` enforced.
+
+### Safety
+
+- This is a live concert language. A bug can damage hearing. Test thoroughly.
+- Spend time testing. Coverage matters. Edge cases matter.
 
 ## Testing
 
