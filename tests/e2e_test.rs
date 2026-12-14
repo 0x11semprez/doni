@@ -599,6 +599,33 @@ fn eval_parse_error_after_lexing() {
 }
 
 #[test]
+fn gain_non_numeric_arg_errors() {
+    let file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 8000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(file.path(), spec).unwrap();
+    for _ in 0..80 {
+        writer.write_sample(0_i16).unwrap();
+    }
+    writer.finalize().unwrap();
+
+    let code = format!(
+        "constructor {{\n    sound s = load(\"{}\");\n    s.gain(\"loud\");\n}}",
+        file.path().display()
+    );
+    doni()
+        .env("DONI_NO_AUDIO", "1")
+        .args(["-e", &code])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("expected numeric argument"));
+}
+
+#[test]
 fn dump_ast_parse_error_after_lexing() {
     let file = temp_doni("meta { println << }");
     doni().arg("--dump-ast").arg(file.path()).assert().code(1);
@@ -917,4 +944,51 @@ fn session_unknown_method() {
         .assert()
         .success()
         .stdout(predicate::str::contains("-32601"));
+}
+
+// --- Meta checker ---
+
+#[test]
+fn meta_rejects_play() {
+    doni()
+        .args(["-e", "meta { drums.play(); }"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("play()").and(predicate::str::contains("mutates")));
+}
+
+#[test]
+fn meta_rejects_load() {
+    doni()
+        .args(["-e", "meta { load(\"x.wav\"); }"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("load()").and(predicate::str::contains("file I/O")));
+}
+
+#[test]
+fn meta_rejects_gain() {
+    doni()
+        .args(["-e", "meta { drums.gain(0.5); }"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("gain()"));
+}
+
+#[test]
+fn meta_allows_println() {
+    doni()
+        .args(["-e", "meta { println << \"hello meta\"; }"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello meta"));
+}
+
+#[test]
+fn meta_allows_analysis() {
+    doni()
+        .args(["-e", "meta { int x = 42; println << x; }"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("42"));
 }
