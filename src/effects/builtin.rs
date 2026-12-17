@@ -10,8 +10,15 @@ pub trait Effect: std::fmt::Debug + Send {
     /// length; if they differ, output is filled with silence.
     fn process(&mut self, input: &[f32], output: &mut [f32]);
 
-    /// Set a named parameter. Unknown names are silently ignored.
-    fn set_param(&mut self, name: &str, value: f32);
+    /// Set a named parameter. Returns `false` if the value is rejected
+    /// (NaN, Inf, or out of range). Unknown names return `true`.
+    fn set_param(&mut self, name: &str, value: f32) -> bool;
+}
+
+/// Reject NaN and Inf. Real-time safe (no allocation).
+#[inline]
+fn is_valid_param(value: f32) -> bool {
+    value.is_finite()
 }
 
 // ---------------------------------------------------------------------------
@@ -49,10 +56,14 @@ impl Effect for GainEffect {
         }
     }
 
-    fn set_param(&mut self, name: &str, value: f32) {
+    fn set_param(&mut self, name: &str, value: f32) -> bool {
         if name == "gain" {
+            if !is_valid_param(value) {
+                return false;
+            }
             self.gain = value;
         }
+        true
     }
 }
 
@@ -124,20 +135,33 @@ impl Effect for DelayEffect {
         }
     }
 
-    fn set_param(&mut self, name: &str, value: f32) {
+    fn set_param(&mut self, name: &str, value: f32) -> bool {
+        if !is_valid_param(value) {
+            return false;
+        }
         match name {
             "time" => {
+                if value < 0.0 {
+                    return false;
+                }
                 let samples = (value * self.sample_rate as f32) as usize;
                 self.delay_samples = samples.min(self.buffer.len().saturating_sub(1));
             }
             "feedback" => {
-                self.feedback = value.clamp(0.0, 1.0);
+                if !(0.0..=1.0).contains(&value) {
+                    return false;
+                }
+                self.feedback = value;
             }
             "mix" => {
-                self.mix = value.clamp(0.0, 1.0);
+                if !(0.0..=1.0).contains(&value) {
+                    return false;
+                }
+                self.mix = value;
             }
             _ => {}
         }
+        true
     }
 }
 
@@ -289,21 +313,31 @@ impl Effect for ReverbEffect {
         }
     }
 
-    fn set_param(&mut self, name: &str, value: f32) {
+    fn set_param(&mut self, name: &str, value: f32) -> bool {
+        if !is_valid_param(value) {
+            return false;
+        }
         match name {
             "wet" => {
-                self.wet = value.clamp(0.0, 1.0);
+                if !(0.0..=1.0).contains(&value) {
+                    return false;
+                }
+                self.wet = value;
             }
             "decay" => {
-                let v = value.clamp(0.0, 1.0);
+                if !(0.0..=1.0).contains(&value) {
+                    return false;
+                }
                 for comb in &mut self.combs {
-                    comb.set_feedback(v);
+                    comb.set_feedback(value);
                 }
             }
             "damping" => {
-                let v = value.clamp(0.0, 1.0);
+                if !(0.0..=1.0).contains(&value) {
+                    return false;
+                }
                 for comb in &mut self.combs {
-                    comb.set_damp(v);
+                    comb.set_damp(value);
                 }
             }
             "room_size" => {
@@ -311,13 +345,16 @@ impl Effect for ReverbEffect {
                 // allocates, so we only adjust feedback as a proxy in
                 // real-time. Full resize would happen on a non-RT thread.
                 // For now, map room_size to feedback scaling.
-                let v = value.clamp(0.0, 1.0);
+                if !(0.0..=1.0).contains(&value) {
+                    return false;
+                }
                 for comb in &mut self.combs {
-                    comb.set_feedback(v);
+                    comb.set_feedback(value);
                 }
             }
             _ => {}
         }
+        true
     }
 }
 
@@ -418,9 +455,15 @@ impl Effect for EqEffect {
         }
     }
 
-    fn set_param(&mut self, name: &str, value: f32) {
+    fn set_param(&mut self, name: &str, value: f32) -> bool {
+        if !is_valid_param(value) {
+            return false;
+        }
         match name {
             "frequency" => {
+                if value <= 0.0 {
+                    return false;
+                }
                 self.frequency = value;
                 self.recompute_coefficients();
             }
@@ -429,11 +472,15 @@ impl Effect for EqEffect {
                 self.recompute_coefficients();
             }
             "q" => {
+                if value <= 0.0 {
+                    return false;
+                }
                 self.q = value;
                 self.recompute_coefficients();
             }
             _ => {}
         }
+        true
     }
 }
 
@@ -604,21 +651,21 @@ mod tests {
     }
 
     #[test]
-    fn delay_clamps_feedback() {
+    fn delay_rejects_out_of_range_feedback() {
         let mut fx = DelayEffect::new(44100);
-        fx.set_param("feedback", 2.0);
-        assert!((fx.feedback - 1.0).abs() < f32::EPSILON);
-        fx.set_param("feedback", -1.0);
-        assert!(fx.feedback.abs() < f32::EPSILON);
+        assert!(!fx.set_param("feedback", 2.0));
+        assert!((fx.feedback - 0.3).abs() < f32::EPSILON);
+        assert!(!fx.set_param("feedback", -1.0));
+        assert!((fx.feedback - 0.3).abs() < f32::EPSILON);
     }
 
     #[test]
-    fn delay_clamps_mix() {
+    fn delay_rejects_out_of_range_mix() {
         let mut fx = DelayEffect::new(44100);
-        fx.set_param("mix", 5.0);
-        assert!((fx.mix - 1.0).abs() < f32::EPSILON);
-        fx.set_param("mix", -1.0);
-        assert!(fx.mix.abs() < f32::EPSILON);
+        assert!(!fx.set_param("mix", 5.0));
+        assert!((fx.mix - 0.5).abs() < f32::EPSILON);
+        assert!(!fx.set_param("mix", -1.0));
+        assert!((fx.mix - 0.5).abs() < f32::EPSILON);
     }
 
     // -- ReverbEffect --
@@ -870,13 +917,427 @@ mod tests {
     }
 
     #[test]
-    fn reverb_room_size_sets_comb_feedback() {
+    fn reverb_rejects_out_of_range_room_size() {
         let mut r = ReverbEffect::new(44_100);
-        r.set_param("room_size", 2.0);
+        assert!(!r.set_param("room_size", 2.0));
         assert!(
             r.combs
                 .iter()
-                .all(|c| (c.feedback - 1.0).abs() < f32::EPSILON)
+                .all(|c| (c.feedback - 0.5).abs() < f32::EPSILON)
         );
+    }
+
+    // -- NaN/Inf rejection --
+
+    #[test]
+    fn gain_rejects_nan() {
+        let mut fx = GainEffect::new();
+        assert!(!fx.set_param("gain", f32::NAN));
+        assert!((fx.gain - 1.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn gain_rejects_inf() {
+        let mut fx = GainEffect::new();
+        assert!(!fx.set_param("gain", f32::INFINITY));
+        assert!((fx.gain - 1.0).abs() < f32::EPSILON);
+        assert!(!fx.set_param("gain", f32::NEG_INFINITY));
+        assert!((fx.gain - 1.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn delay_rejects_nan_time() {
+        let mut fx = DelayEffect::new(44100);
+        let old = fx.delay_samples;
+        assert!(!fx.set_param("time", f32::NAN));
+        assert_eq!(fx.delay_samples, old);
+    }
+
+    #[test]
+    fn delay_rejects_negative_time() {
+        let mut fx = DelayEffect::new(44100);
+        let old = fx.delay_samples;
+        assert!(!fx.set_param("time", -1.0));
+        assert_eq!(fx.delay_samples, old);
+    }
+
+    #[test]
+    fn delay_rejects_nan_feedback() {
+        let mut fx = DelayEffect::new(44100);
+        assert!(!fx.set_param("feedback", f32::NAN));
+        assert!((fx.feedback - 0.3).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn delay_rejects_inf_mix() {
+        let mut fx = DelayEffect::new(44100);
+        assert!(!fx.set_param("mix", f32::INFINITY));
+        assert!((fx.mix - 0.5).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn reverb_rejects_nan_wet() {
+        let mut fx = ReverbEffect::new(44100);
+        assert!(!fx.set_param("wet", f32::NAN));
+        assert!((fx.wet - 0.3).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn reverb_rejects_inf_decay() {
+        let mut fx = ReverbEffect::new(44100);
+        assert!(!fx.set_param("decay", f32::INFINITY));
+        assert!(
+            fx.combs
+                .iter()
+                .all(|c| (c.feedback - 0.5).abs() < f32::EPSILON)
+        );
+    }
+
+    #[test]
+    fn reverb_rejects_nan_damping() {
+        let mut fx = ReverbEffect::new(44100);
+        assert!(!fx.set_param("damping", f32::NAN));
+        assert!(fx.combs.iter().all(|c| (c.damp - 0.5).abs() < f32::EPSILON));
+    }
+
+    #[test]
+    fn eq_rejects_nan_frequency() {
+        let mut fx = EqEffect::new(44100);
+        let old_b0 = fx.b0;
+        assert!(!fx.set_param("frequency", f32::NAN));
+        assert!((fx.b0 - old_b0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn eq_rejects_inf_gain() {
+        let mut fx = EqEffect::new(44100);
+        let old_b0 = fx.b0;
+        assert!(!fx.set_param("gain", f32::INFINITY));
+        assert!((fx.b0 - old_b0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn eq_rejects_negative_frequency() {
+        let mut fx = EqEffect::new(44100);
+        let old_b0 = fx.b0;
+        assert!(!fx.set_param("frequency", -100.0));
+        assert!((fx.b0 - old_b0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn eq_rejects_zero_q() {
+        let mut fx = EqEffect::new(44100);
+        let old_b0 = fx.b0;
+        assert!(!fx.set_param("q", 0.0));
+        assert!((fx.b0 - old_b0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn unknown_params_still_accepted() {
+        let mut g = GainEffect::new();
+        assert!(g.set_param("bogus", 1.0));
+        let mut d = DelayEffect::new(44100);
+        assert!(d.set_param("bogus", 1.0));
+        let mut r = ReverbEffect::new(44100);
+        assert!(r.set_param("bogus", 1.0));
+        let mut e = EqEffect::new(44100);
+        assert!(e.set_param("bogus", 1.0));
+    }
+
+    // -- Audio safety: no NaN/Inf in output buffers --
+
+    fn assert_output_finite(label: &str, buf: &[f32]) {
+        for (i, &s) in buf.iter().enumerate() {
+            assert!(s.is_finite(), "{label}: sample {i} is not finite ({s})");
+        }
+    }
+
+    fn sine_input(len: usize, freq: f32, rate: f32) -> Vec<f32> {
+        (0..len)
+            .map(|i| (2.0 * std::f32::consts::PI * freq * i as f32 / rate).sin())
+            .collect()
+    }
+
+    // --- GainEffect safety ---
+
+    #[test]
+    fn gain_extreme_value_output_finite() {
+        let mut fx = GainEffect::new();
+        fx.set_param("gain", 100.0);
+        let input = sine_input(512, 440.0, 44100.0);
+        let mut output = vec![0.0; 512];
+        fx.process(&input, &mut output);
+        assert_output_finite("gain=100", &output);
+    }
+
+    #[test]
+    fn gain_negative_extreme_output_finite() {
+        let mut fx = GainEffect::new();
+        fx.set_param("gain", -100.0);
+        let input = sine_input(512, 440.0, 44100.0);
+        let mut output = vec![0.0; 512];
+        fx.process(&input, &mut output);
+        assert_output_finite("gain=-100", &output);
+    }
+
+    #[test]
+    fn gain_zero_input_stays_zero() {
+        let mut fx = GainEffect::new();
+        fx.set_param("gain", 1000.0);
+        let input = vec![0.0; 64];
+        let mut output = vec![0.0; 64];
+        fx.process(&input, &mut output);
+        assert!(output.iter().all(|&s| s == 0.0));
+    }
+
+    // --- DelayEffect safety ---
+
+    #[test]
+    fn delay_max_feedback_no_nan_after_long_run() {
+        let mut fx = DelayEffect::new(44100);
+        fx.set_param("feedback", 1.0);
+        fx.set_param("mix", 1.0);
+        fx.set_param("time", 0.01);
+        let impulse = {
+            let mut v = vec![0.0_f32; 44100];
+            v[0] = 1.0;
+            v
+        };
+        let mut output = vec![0.0; 44100];
+        fx.process(&impulse, &mut output);
+        assert_output_finite("delay feedback=1.0 after 1s", &output);
+    }
+
+    #[test]
+    fn delay_feedback_energy_accumulation() {
+        let mut fx = DelayEffect::new(44100);
+        fx.set_param("feedback", 0.99);
+        fx.set_param("mix", 0.5);
+        fx.set_param("time", 0.01);
+        let input = sine_input(44100 * 5, 440.0, 44100.0);
+        let mut output = vec![0.0; 44100 * 5];
+        fx.process(&input, &mut output);
+        assert_output_finite("delay feedback=0.99 sustained 5s", &output);
+    }
+
+    // --- ReverbEffect safety ---
+
+    #[test]
+    fn reverb_max_decay_no_nan_after_long_run() {
+        let mut fx = ReverbEffect::new(44100);
+        fx.set_param("decay", 1.0);
+        fx.set_param("wet", 1.0);
+        let impulse = {
+            let mut v = vec![0.0_f32; 44100 * 2];
+            v[0] = 1.0;
+            v
+        };
+        let mut output = vec![0.0; 44100 * 2];
+        fx.process(&impulse, &mut output);
+        assert_output_finite("reverb decay=1.0 after 2s", &output);
+    }
+
+    #[test]
+    fn reverb_sustained_loud_input_no_nan() {
+        let mut fx = ReverbEffect::new(44100);
+        fx.set_param("decay", 0.95);
+        fx.set_param("wet", 1.0);
+        fx.set_param("damping", 0.0);
+        let input = sine_input(44100 * 3, 440.0, 44100.0);
+        let mut output = vec![0.0; 44100 * 3];
+        fx.process(&input, &mut output);
+        assert_output_finite("reverb sustained 3s", &output);
+    }
+
+    // --- EqEffect safety ---
+
+    #[test]
+    fn eq_extreme_boost_output_finite() {
+        let mut fx = EqEffect::new(44100);
+        fx.set_param("gain", 48.0);
+        fx.set_param("q", 30.0);
+        fx.set_param("frequency", 1000.0);
+        let input = sine_input(4096, 1000.0, 44100.0);
+        let mut output = vec![0.0; 4096];
+        fx.process(&input, &mut output);
+        assert_output_finite("eq gain=48dB", &output);
+    }
+
+    #[test]
+    fn eq_extreme_cut_output_finite() {
+        let mut fx = EqEffect::new(44100);
+        fx.set_param("gain", -96.0);
+        fx.set_param("q", 0.1);
+        let input = sine_input(4096, 1000.0, 44100.0);
+        let mut output = vec![0.0; 4096];
+        fx.process(&input, &mut output);
+        assert_output_finite("eq gain=-96dB", &output);
+    }
+
+    #[test]
+    fn eq_nyquist_frequency_output_finite() {
+        let mut fx = EqEffect::new(44100);
+        fx.set_param("frequency", 22000.0);
+        fx.set_param("gain", 24.0);
+        let input = sine_input(4096, 20000.0, 44100.0);
+        let mut output = vec![0.0; 4096];
+        fx.process(&input, &mut output);
+        assert_output_finite("eq near nyquist", &output);
+    }
+
+    #[test]
+    fn eq_very_low_frequency_output_finite() {
+        let mut fx = EqEffect::new(44100);
+        fx.set_param("frequency", 20.0);
+        fx.set_param("gain", 24.0);
+        fx.set_param("q", 0.1);
+        let input = sine_input(4096, 20.0, 44100.0);
+        let mut output = vec![0.0; 4096];
+        fx.process(&input, &mut output);
+        assert_output_finite("eq freq=20Hz", &output);
+    }
+
+    #[test]
+    fn eq_rapid_param_changes_no_nan() {
+        let mut fx = EqEffect::new(44100);
+        let input = sine_input(256, 440.0, 44100.0);
+        let mut output = vec![0.0; 256];
+        for freq in (100..10000).step_by(500) {
+            fx.set_param("frequency", freq as f32);
+            fx.set_param("gain", 12.0);
+            fx.process(&input, &mut output);
+            assert_output_finite(&format!("eq sweep freq={freq}"), &output);
+        }
+    }
+
+    // --- Effect chaining safety ---
+
+    #[test]
+    fn chained_gain_effects_output_finite() {
+        let mut g1 = GainEffect::new();
+        let mut g2 = GainEffect::new();
+        let mut g3 = GainEffect::new();
+        g1.set_param("gain", 10.0);
+        g2.set_param("gain", 10.0);
+        g3.set_param("gain", 10.0);
+        let input = sine_input(512, 440.0, 44100.0);
+        let mut buf_a = vec![0.0; 512];
+        let mut buf_b = vec![0.0; 512];
+        g1.process(&input, &mut buf_a);
+        assert_output_finite("chain stage 1 (10x)", &buf_a);
+        g2.process(&buf_a, &mut buf_b);
+        assert_output_finite("chain stage 2 (100x)", &buf_b);
+        g3.process(&buf_b, &mut buf_a);
+        assert_output_finite("chain stage 3 (1000x)", &buf_a);
+    }
+
+    #[test]
+    fn gain_into_delay_feedback_loop_finite() {
+        let mut gain = GainEffect::new();
+        gain.set_param("gain", 5.0);
+        let mut delay = DelayEffect::new(44100);
+        delay.set_param("feedback", 0.9);
+        delay.set_param("mix", 0.8);
+        delay.set_param("time", 0.05);
+        let input = sine_input(44100, 440.0, 44100.0);
+        let mut after_gain = vec![0.0; 44100];
+        let mut output = vec![0.0; 44100];
+        gain.process(&input, &mut after_gain);
+        delay.process(&after_gain, &mut output);
+        assert_output_finite("gain(5) into delay(fb=0.9)", &output);
+    }
+
+    #[test]
+    fn eq_boost_into_reverb_finite() {
+        let mut eq = EqEffect::new(44100);
+        eq.set_param("gain", 24.0);
+        eq.set_param("frequency", 440.0);
+        let mut reverb = ReverbEffect::new(44100);
+        reverb.set_param("decay", 0.9);
+        reverb.set_param("wet", 1.0);
+        let input = sine_input(44100 * 2, 440.0, 44100.0);
+        let mut after_eq = vec![0.0; 44100 * 2];
+        let mut output = vec![0.0; 44100 * 2];
+        eq.process(&input, &mut after_eq);
+        reverb.process(&after_eq, &mut output);
+        assert_output_finite("eq(+24dB) into reverb(0.9)", &output);
+    }
+
+    // --- DC offset / silence edge cases ---
+
+    #[test]
+    fn all_effects_handle_silence() {
+        let input = vec![0.0_f32; 1024];
+        let mut output = vec![0.0; 1024];
+
+        let mut g = GainEffect::new();
+        g.process(&input, &mut output);
+        assert_output_finite("gain silence", &output);
+
+        let mut d = DelayEffect::new(44100);
+        d.process(&input, &mut output);
+        assert_output_finite("delay silence", &output);
+
+        let mut r = ReverbEffect::new(44100);
+        r.process(&input, &mut output);
+        assert_output_finite("reverb silence", &output);
+
+        let mut e = EqEffect::new(44100);
+        e.process(&input, &mut output);
+        assert_output_finite("eq silence", &output);
+    }
+
+    #[test]
+    fn all_effects_handle_dc_offset() {
+        let input = vec![1.0_f32; 4096];
+        let mut output = vec![0.0; 4096];
+
+        let mut g = GainEffect::new();
+        g.set_param("gain", 2.0);
+        g.process(&input, &mut output);
+        assert_output_finite("gain dc=1.0", &output);
+
+        let mut d = DelayEffect::new(44100);
+        d.set_param("feedback", 0.9);
+        d.process(&input, &mut output);
+        assert_output_finite("delay dc=1.0", &output);
+
+        let mut r = ReverbEffect::new(44100);
+        r.set_param("decay", 0.9);
+        r.process(&input, &mut output);
+        assert_output_finite("reverb dc=1.0", &output);
+
+        let mut e = EqEffect::new(44100);
+        e.set_param("gain", 12.0);
+        e.process(&input, &mut output);
+        assert_output_finite("eq dc=1.0", &output);
+    }
+
+    #[test]
+    fn all_effects_handle_max_amplitude_input() {
+        let input: Vec<f32> = (0..4096)
+            .map(|i| if i % 2 == 0 { 1.0 } else { -1.0 })
+            .collect();
+        let mut output = vec![0.0; 4096];
+
+        let mut g = GainEffect::new();
+        g.set_param("gain", 1.0);
+        g.process(&input, &mut output);
+        assert_output_finite("gain square", &output);
+
+        let mut d = DelayEffect::new(44100);
+        d.set_param("feedback", 0.9);
+        d.process(&input, &mut output);
+        assert_output_finite("delay square", &output);
+
+        let mut r = ReverbEffect::new(44100);
+        r.set_param("decay", 0.9);
+        r.process(&input, &mut output);
+        assert_output_finite("reverb square", &output);
+
+        let mut e = EqEffect::new(44100);
+        e.set_param("gain", 12.0);
+        e.process(&input, &mut output);
+        assert_output_finite("eq square", &output);
     }
 }
