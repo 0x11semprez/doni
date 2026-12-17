@@ -802,7 +802,7 @@ impl<S: CommandSink> Interpreter<S> {
             )
         })?;
         let value = self.eval_expr(arg)?;
-        value.as_float().ok_or_else(|| {
+        let f = value.as_float().ok_or_else(|| {
             runtime_error(
                 &call.span,
                 format!(
@@ -810,7 +810,14 @@ impl<S: CommandSink> Interpreter<S> {
                     value.type_name()
                 ),
             )
-        })
+        })?;
+        if f.is_nan() || f.is_infinite() {
+            return Err(runtime_error(
+                &call.span,
+                format!("{method_name}() received NaN or Inf — refusing to send to audio thread"),
+            ));
+        }
+        Ok(f)
     }
 }
 

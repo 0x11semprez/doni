@@ -89,13 +89,20 @@ impl MixerState {
                 true
             }
             AudioCommand::SetVolume { sample_id, volume } => {
-                if let Some(src) = self.sources.iter_mut().find(|s| s.sample_id == sample_id) {
+                if let Some(src) = self
+                    .sources
+                    .iter_mut()
+                    .find(|s| s.sample_id == sample_id)
+                    .filter(|_| volume.is_finite())
+                {
                     src.volume = volume;
                 }
                 true
             }
             AudioCommand::SetMasterVolume { volume } => {
-                self.master_volume = volume;
+                if volume.is_finite() {
+                    self.master_volume = volume;
+                }
                 true
             }
             AudioCommand::Shutdown => {
@@ -290,8 +297,19 @@ impl AudioEngine {
         self.renderer.clone()
     }
 
-    /// Send command to audio thread. Lock-free.
+    /// Send command to audio thread. Lock-free. Rejects NaN/Inf volumes.
     pub fn send(&mut self, command: AudioCommand) -> Result<(), DoniError> {
+        match &command {
+            AudioCommand::SetVolume { volume, .. } | AudioCommand::SetMasterVolume { volume }
+                if !volume.is_finite() =>
+            {
+                return Err(DoniError::new(
+                    ErrorKind::Audio,
+                    "volume must be finite (NaN and Inf are rejected)",
+                ));
+            }
+            _ => {}
+        }
         self.producer
             .push(command)
             .map_err(|_| DoniError::new(ErrorKind::Audio, "audio command buffer full"))?;
@@ -950,5 +968,188 @@ mod tests {
         assert!((mixer.sources[0].step - 1.0).abs() < 1e-9);
         mixer.set_output_rate(0);
         assert_eq!(mixer.output_rate, 1);
+    }
+
+    #[test]
+    fn send_rejects_nan_volume() {
+        let mut engine = AudioEngine::new().unwrap();
+        let err = engine
+            .send(AudioCommand::SetVolume {
+                sample_id: 1,
+                volume: f32::NAN,
+            })
+            .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Audio);
+        assert!(err.message.contains("finite"));
+    }
+
+    #[test]
+    fn send_rejects_inf_master_volume() {
+        let mut engine = AudioEngine::new().unwrap();
+        let err = engine
+            .send(AudioCommand::SetMasterVolume {
+                volume: f32::INFINITY,
+            })
+            .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Audio);
+    }
+
+    #[test]
+    fn send_rejects_neg_inf_volume() {
+        let mut engine = AudioEngine::new().unwrap();
+        let err = engine
+            .send(AudioCommand::SetVolume {
+                sample_id: 1,
+                volume: f32::NEG_INFINITY,
+            })
+            .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Audio);
+    }
+
+    #[test]
+    fn mixer_ignores_nan_volume_command() {
+        let mut mixer = MixerState::new();
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![0.0; 10]),
+            sample_rate: 44100,
+            channels: 1,
+        });
+        mixer.process_command(AudioCommand::SetVolume {
+            sample_id: 1,
+            volume: f32::NAN,
+        });
+        assert!((mixer.sources[0].volume - 1.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn mixer_ignores_inf_master_volume() {
+        let mut mixer = MixerState::new();
+        mixer.process_command(AudioCommand::SetMasterVolume {
+            volume: f32::INFINITY,
+        });
+        assert!((mixer.master_volume - 1.0).abs() < f32::EPSILON);
+    }
+
+    // -- Audio safety: mixer output always in [-1.0, 1.0] and finite --
+
+    fn assert_mixer_output_safe(label: &str, buf: &[f32]) {
+        for (i, &s) in buf.iter().enumerate() {
+            assert!(s.is_finite(), "{label}: sample {i} is NaN/Inf ({s})");
+            assert!(
+                (-1.0..=1.0).contains(&s),
+                "{label}: sample {i} out of range ({s})"
+            );
+        }
+    }
+
+    #[test]
+    fn mixer_output_clamped_with_extreme_volume() {
+        let mut mixer = MixerState::new();
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![1.0; 100]),
+            sample_rate: 44100,
+            channels: 1,
+        });
+        mixer.process_command(AudioCommand::SetVolume {
+            sample_id: 1,
+            volume: 1000.0,
+        });
+        let mut output = vec![0.0; 100];
+        mixer.mix_into(&mut output, 1);
+        assert_mixer_output_safe("extreme volume", &output);
+    }
+
+    #[test]
+    fn mixer_output_clamped_with_extreme_master() {
+        let mut mixer = MixerState::new();
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![0.5; 100]),
+            sample_rate: 44100,
+            channels: 1,
+        });
+        mixer.master_volume = 100.0;
+        let mut output = vec![0.0; 100];
+        mixer.mix_into(&mut output, 1);
+        assert_mixer_output_safe("extreme master", &output);
+    }
+
+    #[test]
+    fn mixer_output_safe_many_sources_summed() {
+        let mut mixer = MixerState::new();
+        for id in 0..MAX_SOURCES as u64 {
+            mixer.process_command(AudioCommand::Play {
+                sample_id: id,
+                data: Arc::new(vec![1.0; 100]),
+                sample_rate: 44100,
+                channels: 1,
+            });
+        }
+        let mut output = vec![0.0; 100];
+        mixer.mix_into(&mut output, 1);
+        assert_mixer_output_safe("64 sources at 1.0", &output);
+    }
+
+    #[test]
+    fn mixer_output_safe_negative_volume() {
+        let mut mixer = MixerState::new();
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![0.5; 100]),
+            sample_rate: 44100,
+            channels: 1,
+        });
+        mixer.process_command(AudioCommand::SetVolume {
+            sample_id: 1,
+            volume: -1000.0,
+        });
+        let mut output = vec![0.0; 100];
+        mixer.mix_into(&mut output, 1);
+        assert_mixer_output_safe("negative volume", &output);
+    }
+
+    #[test]
+    fn mixer_output_safe_negative_master() {
+        let mut mixer = MixerState::new();
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![1.0; 100]),
+            sample_rate: 44100,
+            channels: 1,
+        });
+        mixer.master_volume = -50.0;
+        let mut output = vec![0.0; 100];
+        mixer.mix_into(&mut output, 1);
+        assert_mixer_output_safe("negative master", &output);
+    }
+
+    #[test]
+    fn mixer_output_safe_with_resampling_extreme() {
+        let mut mixer = MixerState::with_output_rate(192_000);
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![1.0; 100]),
+            sample_rate: 8_000,
+            channels: 1,
+        });
+        let mut output = vec![0.0; 1000];
+        mixer.mix_into(&mut output, 1);
+        assert_mixer_output_safe("8kHz source on 192kHz output", &output);
+    }
+
+    #[test]
+    fn mixer_output_safe_source_data_contains_extreme_values() {
+        let mut mixer = MixerState::new();
+        mixer.process_command(AudioCommand::Play {
+            sample_id: 1,
+            data: Arc::new(vec![100.0, -100.0, 50.0, -50.0]),
+            sample_rate: 44100,
+            channels: 1,
+        });
+        let mut output = vec![0.0; 4];
+        mixer.mix_into(&mut output, 1);
+        assert_mixer_output_safe("source data out of range", &output);
     }
 }
