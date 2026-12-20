@@ -67,8 +67,10 @@ fn eval_load(args: &[Value], base_dir: Option<&Path>) -> Result<Value, DoniError
     })?;
 
     let id = next_handle_id();
+    let data_arc = Arc::new(sample.data.clone());
     Ok(Value::Sound {
         sample: Arc::new(sample),
+        data_arc,
         id,
         name: path_str,
     })
@@ -167,6 +169,7 @@ mod tests {
             duration_secs: 1.0,
         });
         let val = Value::Sound {
+            data_arc: Arc::new(sample.data.clone()),
             sample,
             id: 1,
             name: "test".to_string(),

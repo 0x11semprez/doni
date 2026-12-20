@@ -11,7 +11,7 @@ use crate::parser::ast::{
     Block, Expr, ForLoop, FunctionCall, MemberAccess, MethodCall, PrintLn, Program, Statement,
     TypeName, UseDecl, VarDecl,
 };
-use crate::sample::{Sample, SampleLoader};
+use crate::sample::SampleLoader;
 use crate::stdlib;
 use std::path::Path;
 use std::sync::Arc;
@@ -395,8 +395,10 @@ impl<S: CommandSink> Interpreter<S> {
         })?;
 
         let id = next_sample_id();
+        let data_arc = Arc::new(sample.data.clone());
         Ok(Value::Sound {
             sample: Arc::new(sample),
+            data_arc,
             id,
             name: path_str,
         })
@@ -409,10 +411,15 @@ impl<S: CommandSink> Interpreter<S> {
             .ok_or_else(|| runtime_error(&call.span, "play() requires a sound argument"))?;
         let value = self.eval_expr(arg)?;
         match &value {
-            Value::Sound { sample, id, .. } => {
+            Value::Sound {
+                data_arc,
+                id,
+                sample,
+                ..
+            } => {
                 self.sink.send(AudioCommand::Play {
                     sample_id: *id,
-                    data: Arc::clone(&sample.data_arc()),
+                    data: Arc::clone(data_arc),
                     sample_rate: sample.sample_rate,
                     channels: sample.channels,
                 })?;
@@ -475,10 +482,15 @@ impl<S: CommandSink> Interpreter<S> {
 
     fn method_play(&mut self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
         match object {
-            Value::Sound { sample, id, .. } => {
+            Value::Sound {
+                data_arc,
+                id,
+                sample,
+                ..
+            } => {
                 self.sink.send(AudioCommand::Play {
                     sample_id: *id,
-                    data: Arc::clone(&sample.data_arc()),
+                    data: Arc::clone(data_arc),
                     sample_rate: sample.sample_rate,
                     channels: sample.channels,
                 })?;
@@ -811,17 +823,6 @@ impl<S: CommandSink> Interpreter<S> {
                 ),
             )
         })
-    }
-}
-
-/// Helper to build an `Arc<Vec<f32>>` from a `Sample` for the audio engine.
-trait SampleDataArc {
-    fn data_arc(&self) -> Arc<Vec<f32>>;
-}
-
-impl SampleDataArc for Sample {
-    fn data_arc(&self) -> Arc<Vec<f32>> {
-        Arc::new(self.data.clone())
     }
 }
 

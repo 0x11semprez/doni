@@ -9,6 +9,7 @@ pub enum Value {
     /// Loaded audio sample with a unique ID for the audio engine.
     Sound {
         sample: Arc<Sample>,
+        data_arc: Arc<Vec<f32>>,
         id: u64,
         name: String,
     },
@@ -153,6 +154,7 @@ mod tests {
             duration_secs: 0.0,
         });
         let val = Value::Sound {
+            data_arc: Arc::new(sample.data.clone()),
             sample,
             id: 7,
             name: "drums".to_string(),
@@ -190,6 +192,7 @@ mod tests {
             duration_secs: 0.0,
         });
         let val = Value::Sound {
+            data_arc: Arc::new(sample.data.clone()),
             sample,
             id: 1,
             name: "x".to_string(),
