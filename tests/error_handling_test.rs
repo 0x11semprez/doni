@@ -76,7 +76,7 @@ fn failing_file_stops_before_music_with_every_form() {
             run(dir.path(), file, form, "\n")
                 .code(1)
                 .stdout(predicate::str::contains("loaded").not())
-                .stderr(predicate::str::contains(format!("failed to load '{file}'")))
+                .stderr(predicate::str::contains(format!("load('{file}')")))
                 .stderr(predicate::str::contains("set.doni:3:"));
         }
     }
@@ -100,9 +100,7 @@ fn expect_shows_message_then_cause_then_location() {
         .clone();
     let text = String::from_utf8(output).unwrap();
     let message = text.find("the file didn't load").unwrap();
-    let cause = text
-        .find("caused by: failed to load 'missing.wav'")
-        .unwrap();
+    let cause = text.find("caused by: load('missing.wav')").unwrap();
     let location = text.find("set.doni:3:").unwrap();
     assert!(message < cause && cause < location, "{text}");
 }
@@ -149,9 +147,7 @@ fn question_marks_in_function_return_the_error_to_the_caller() {
     )
     .code(1)
     .stderr(predicate::str::contains("could not open the set"))
-    .stderr(predicate::str::contains(
-        "caused by: failed to load 'missing.wav'",
-    ))
+    .stderr(predicate::str::contains("caused by: load('missing.wav')"))
     .stderr(predicate::str::contains("set.doni:5:"));
 
     run_program(
@@ -159,7 +155,7 @@ fn question_marks_in_function_return_the_error_to_the_caller() {
         &format!("{OPEN}sound a = open(\"wrong.wav\")??;\n"),
     )
     .code(1)
-    .stderr(predicate::str::contains("failed to load 'wrong.wav'"))
+    .stderr(predicate::str::contains("load('wrong.wav')"))
     .stderr(predicate::str::contains("error passed on by '??' here"));
 }
 
@@ -172,7 +168,7 @@ fn noexcept_function_with_an_error_breaks_its_promise() {
     )
     .code(1)
     .stderr(predicate::str::contains(
-        "noexcept function 'sure' broke its promise: failed to load 'missing.wav'",
+        "noexcept function 'sure' broke its promise: load('missing.wav')",
     ))
     .stderr(predicate::str::contains("set.doni:4:1"));
 }
@@ -200,7 +196,7 @@ fn error_handling_example_panics_without_callme() {
     std::fs::remove_file(dir.path().join("callme.wav")).unwrap();
     run_example(dir.path(), "errorHandling.doni")
         .code(1)
-        .stderr(predicate::str::contains("failed to load 'callme.wav'"))
+        .stderr(predicate::str::contains("load('callme.wav')"))
         .stderr(predicate::str::contains("errorHandling.doni:6:"))
         .stderr(predicate::str::contains("stopped by .panic()"));
 }
@@ -223,8 +219,6 @@ fn demo_example_names_the_missing_track() {
     run_example(dir.path(), "demo.doni")
         .code(1)
         .stderr(predicate::str::contains("melody not found"))
-        .stderr(predicate::str::contains(
-            "caused by: failed to load 'melody.wav'",
-        ))
+        .stderr(predicate::str::contains("caused by: load('melody.wav')"))
         .stderr(predicate::str::contains("demo.doni:10:"));
 }

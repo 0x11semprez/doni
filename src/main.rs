@@ -28,7 +28,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Action::RunFile(path) => run_file(&path),
-        Action::Eval(code) => run_source(&code, "<eval>"),
+        Action::Eval(code) => run_source(&code, "<eval>", None),
         Action::DumpTokens(path) => dump_tokens(&path),
         Action::DumpAst(path) => dump_ast(&path),
         Action::Format { paths, check } => format_files(&paths, check),
@@ -62,11 +62,12 @@ fn run_file(path: &std::path::Path) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    run_source(&source, &path.display().to_string())
+    let base_dir = path.parent().map(std::path::Path::to_path_buf);
+    run_source(&source, &path.display().to_string(), base_dir)
 }
 
 #[allow(clippy::print_stdout, clippy::print_stderr)]
-fn run_source(source: &str, label: &str) -> ExitCode {
+fn run_source(source: &str, label: &str, base_dir: Option<std::path::PathBuf>) -> ExitCode {
     let mut lexer = Lexer::new(source);
     let tokens = match lexer.tokenize() {
         Ok(t) => t,
@@ -86,6 +87,7 @@ fn run_source(source: &str, label: &str) -> ExitCode {
     };
 
     let mut interp = Interpreter::new(PlaybackSink::from_env());
+    interp.set_base_dir(base_dir);
     match interp.run(&program) {
         Ok(_) => {
             for line in &interp.output().lines {

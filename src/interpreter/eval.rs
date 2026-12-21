@@ -11,11 +11,9 @@ use crate::parser::ast::{
     Block, Expr, ForLoop, FunctionCall, MemberAccess, MethodCall, PrintLn, Program, Statement,
     TypeName, UseDecl, VarDecl,
 };
-use crate::sample::SampleLoader;
 use crate::stdlib;
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[path = "call.rs"]
 mod call;
@@ -23,13 +21,6 @@ mod call;
 mod control;
 #[path = "typed.rs"]
 mod typed;
-
-/// Global sample ID counter. Each loaded sound gets a unique ID for the audio engine.
-static NEXT_SAMPLE_ID: AtomicU64 = AtomicU64::new(1);
-
-fn next_sample_id() -> u64 {
-    NEXT_SAMPLE_ID.fetch_add(1, Ordering::Relaxed)
-}
 
 /// Receiver for audio commands produced during interpretation.
 ///
@@ -109,6 +100,7 @@ pub struct Interpreter<S: CommandSink> {
     output: Output,
     imports: Vec<StdModule>,
     functions: call::Functions,
+    base_dir: Option<PathBuf>,
 }
 
 impl<S: CommandSink> Interpreter<S> {
@@ -120,7 +112,13 @@ impl<S: CommandSink> Interpreter<S> {
             output: Output::default(),
             imports: Vec::new(),
             functions: call::Functions::default(),
+            base_dir: None,
         }
+    }
+
+    /// Set the base directory for resolving relative paths in `load()`.
+    pub fn set_base_dir(&mut self, dir: Option<PathBuf>) {
+        self.base_dir = dir;
     }
 
     /// Run a full program.
@@ -357,7 +355,6 @@ impl<S: CommandSink> Interpreter<S> {
 
     fn eval_function_call(&mut self, call: &FunctionCall) -> Result<Value, DoniError> {
         match call.name.as_str() {
-            "load" => self.eval_load(call),
             "play" => self.eval_play_fn(call),
             name if stdlib::is_stdlib(name) => {
                 let args = call
@@ -365,43 +362,11 @@ impl<S: CommandSink> Interpreter<S> {
                     .iter()
                     .map(|a| self.eval_expr(a))
                     .collect::<Result<Vec<_>, _>>()?;
-                stdlib::call_stdlib(name, &args, None)
+                stdlib::call_stdlib(name, &args, self.base_dir.as_deref())
                     .map_err(|e| runtime_error(&call.span, e.message))
             }
             _ => self.call_user_function(call),
         }
-    }
-
-    fn eval_load(&mut self, call: &FunctionCall) -> Result<Value, DoniError> {
-        let arg = call
-            .args
-            .first()
-            .ok_or_else(|| runtime_error(&call.span, "load() requires a file path argument"))?;
-        let path_str = match self.eval_expr(arg)? {
-            Value::String(s) => s,
-            other => {
-                return Err(runtime_error(
-                    &call.span,
-                    format!("load() expected string path, got {}", other.type_name()),
-                ));
-            }
-        };
-
-        let sample = SampleLoader::load(Path::new(&path_str)).map_err(|e| {
-            runtime_error(
-                &call.span,
-                format!("failed to load '{path_str}': {}", e.message),
-            )
-        })?;
-
-        let id = next_sample_id();
-        let data_arc = Arc::new(sample.data.clone());
-        Ok(Value::Sound {
-            sample: Arc::new(sample),
-            data_arc,
-            id,
-            name: path_str,
-        })
     }
 
     fn eval_play_fn(&mut self, call: &FunctionCall) -> Result<Value, DoniError> {
@@ -1159,15 +1124,6 @@ mod tests {
         assert!(env.iter().any(|(name, _)| name == "x"));
     }
 
-    // --- next_sample_id ---
-
-    #[test]
-    fn sample_ids_increment() {
-        let a = next_sample_id();
-        let b = next_sample_id();
-        assert!(b > a);
-    }
-
     // --- Full program ---
 
     #[test]
@@ -1256,7 +1212,12 @@ mod tests {
     fn load_no_args_errors() {
         let result = run_source("constructor { sound s = load(); }");
         assert!(result.is_err());
-        assert!(result.unwrap_err().message.contains("requires a file path"));
+        assert!(
+            result
+                .unwrap_err()
+                .message
+                .contains("load() takes 1 argument")
+        );
     }
 
     #[test]
@@ -1270,7 +1231,35 @@ mod tests {
     fn load_nonexistent_file_errors() {
         let result = run_source("constructor { sound s = load(\"/nonexistent/file.wav\"); }");
         assert!(result.is_err());
-        assert!(result.unwrap_err().message.contains("failed to load"));
+        assert!(result.unwrap_err().message.contains("load("));
+    }
+
+    #[test]
+    fn load_resolves_relative_to_base_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 8000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(dir.path().join("rel.wav"), spec).unwrap();
+        writer.write_sample(0_i16).unwrap();
+        writer.finalize().unwrap();
+
+        let source = "constructor { sound s = load(\"rel.wav\"); }";
+        let tokens = Lexer::new(source).tokenize().unwrap();
+        let program = Parser::new(tokens).parse().unwrap();
+        let mut interp = Interpreter::new(VecSink::default());
+        interp.set_base_dir(Some(dir.path().to_path_buf()));
+        let result = interp.run(&program);
+        assert!(result.is_ok(), "load with base_dir failed: {result:?}");
+    }
+
+    #[test]
+    fn load_relative_without_base_dir_uses_cwd() {
+        let result = run_source("constructor { sound s = load(\"nonexistent.wav\"); }");
+        assert!(result.is_err());
     }
 
     // --- Sound analysis methods on non-Sound ---

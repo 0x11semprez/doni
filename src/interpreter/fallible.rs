@@ -240,7 +240,7 @@ mod tests {
         let (_dir, _, bad, missing) = files();
         for path in [bad, missing] {
             let error = run(&program(&format!("load(\"{path}\").panic()"))).unwrap_err();
-            assert!(error.message.contains("failed to load"));
+            assert!(error.message.contains("load("));
             assert!(error.context.contains(&"stopped by .panic()".to_string()));
             assert_eq!(error.location.unwrap().line, 3);
 
@@ -251,13 +251,13 @@ mod tests {
             assert!(
                 error
                     .message
-                    .starts_with("the file didn't load\n  caused by: failed to load")
+                    .starts_with("the file didn't load\n  caused by: load(")
             );
             assert!(!error.propagated);
 
             let error = run(&program(&format!("load(\"{path}\")??"))).unwrap_err();
             assert!(error.propagated);
-            assert!(error.message.contains("failed to load"));
+            assert!(error.message.contains("load("));
             assert_eq!(error.related[0].label, "error passed on by '??' here");
         }
     }
