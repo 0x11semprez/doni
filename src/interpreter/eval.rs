@@ -1503,6 +1503,36 @@ mod tests {
     }
 
     #[test]
+    fn gain_rejects_negative_infinity() {
+        let err = run_with_sound(1, "s.gain(linear_to_db(0.0))").unwrap_err();
+        assert!(
+            err.message.contains("NaN or Inf"),
+            "expected NaN/Inf error, got: {}",
+            err.message
+        );
+    }
+
+    #[test]
+    fn reverb_rejects_nan_inf() {
+        let err = run_with_sound(1, "s.reverb(linear_to_db(0.0))").unwrap_err();
+        assert!(
+            err.message.contains("NaN or Inf"),
+            "expected NaN/Inf error, got: {}",
+            err.message
+        );
+    }
+
+    #[test]
+    fn delay_rejects_nan_inf() {
+        let err = run_with_sound(1, "s.delay(linear_to_db(0.0))").unwrap_err();
+        assert!(
+            err.message.contains("NaN or Inf"),
+            "expected NaN/Inf error, got: {}",
+            err.message
+        );
+    }
+
+    #[test]
     fn stdlib_function_call() {
         let (_, _, output) = run_source("meta {\n    println << abs(2.5)\n}").unwrap();
         assert_eq!(output.lines, ["2.5"]);

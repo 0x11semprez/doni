@@ -727,6 +727,43 @@ mod tests {
     }
 
     #[test]
+    fn reverb_wet_out_of_range_rejected() {
+        let mut fx = ReverbEffect::new(44100);
+        assert!(!fx.set_param("wet", 1.5));
+        assert!(!fx.set_param("wet", -0.1));
+    }
+
+    #[test]
+    fn reverb_decay_out_of_range_rejected() {
+        let mut fx = ReverbEffect::new(44100);
+        assert!(!fx.set_param("decay", 2.0));
+        assert!(!fx.set_param("decay", -1.0));
+    }
+
+    #[test]
+    fn reverb_damping_out_of_range_rejected() {
+        let mut fx = ReverbEffect::new(44100);
+        assert!(!fx.set_param("damping", 1.1));
+        assert!(!fx.set_param("damping", -0.5));
+    }
+
+    #[test]
+    fn reverb_room_size_out_of_range_rejected() {
+        let mut fx = ReverbEffect::new(44100);
+        assert!(!fx.set_param("room_size", 5.0));
+        assert!(!fx.set_param("room_size", -1.0));
+    }
+
+    #[test]
+    fn reverb_room_size_valid_updates_combs() {
+        let mut fx = ReverbEffect::new(44100);
+        assert!(fx.set_param("room_size", 0.7));
+        for comb in &fx.combs {
+            assert!((comb.feedback - 0.7).abs() < f32::EPSILON);
+        }
+    }
+
+    #[test]
     fn reverb_unknown_param_ignored() {
         let mut fx = ReverbEffect::new(44100);
         fx.set_param("nonexistent", 1.0);
