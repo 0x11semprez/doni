@@ -201,7 +201,7 @@ struct AudioState {
 /// Runs inside the cpal audio callback to fill output buffers.
 ///
 /// Cloned into each new stream the device thread opens. All clones share
-/// the same [`AudioState`] through a [`HandOff`] cell, so only one stream
+/// the same `AudioState` through a `HandOff` cell, so only one stream
 /// at a time holds the mixer. This is how playback survives device switches
 /// without losing state.
 #[derive(Clone)]
