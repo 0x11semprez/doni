@@ -201,6 +201,91 @@ mod tests {
     }
 
     #[test]
+    fn sound_clone_shares_data_arc() {
+        let data = vec![1.0_f32, 2.0, 3.0];
+        let data_arc = Arc::new(data.clone());
+        let sample = Arc::new(Sample {
+            data,
+            sample_rate: 44100,
+            channels: 1,
+            duration_secs: 0.0,
+        });
+        let original = Value::Sound {
+            data_arc: Arc::clone(&data_arc),
+            sample: Arc::clone(&sample),
+            id: 1,
+            name: "test".to_string(),
+        };
+        #[allow(clippy::redundant_clone)]
+        let cloned = original.clone();
+        match (&original, &cloned) {
+            (
+                Value::Sound {
+                    data_arc: a1,
+                    sample: s1,
+                    ..
+                },
+                Value::Sound {
+                    data_arc: a2,
+                    sample: s2,
+                    ..
+                },
+            ) => {
+                assert!(Arc::ptr_eq(a1, a2), "data_arc must share same allocation");
+                assert!(Arc::ptr_eq(s1, s2), "sample Arc must share same allocation");
+            }
+            _ => panic!("both must be Sound"),
+        }
+    }
+
+    #[test]
+    fn sound_data_arc_matches_sample_data() {
+        let data = vec![0.5_f32, -0.5, 0.25];
+        let data_arc = Arc::new(data.clone());
+        let sample = Arc::new(Sample {
+            data,
+            sample_rate: 48000,
+            channels: 2,
+            duration_secs: 1.0,
+        });
+        let val = Value::Sound {
+            data_arc: Arc::clone(&data_arc),
+            sample,
+            id: 1,
+            name: "t".to_string(),
+        };
+        match &val {
+            Value::Sound {
+                data_arc, sample, ..
+            } => {
+                assert_eq!(data_arc.as_ref(), &sample.data);
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn sound_data_arc_strong_count_on_clone() {
+        let data_arc = Arc::new(vec![1.0_f32]);
+        let sample = Arc::new(Sample {
+            data: vec![1.0],
+            sample_rate: 44100,
+            channels: 1,
+            duration_secs: 0.0,
+        });
+        let v1 = Value::Sound {
+            data_arc: Arc::clone(&data_arc),
+            sample,
+            id: 1,
+            name: "s".to_string(),
+        };
+        assert_eq!(Arc::strong_count(&data_arc), 2);
+        #[allow(clippy::redundant_clone)]
+        let _v2 = v1.clone();
+        assert_eq!(Arc::strong_count(&data_arc), 3);
+    }
+
+    #[test]
     fn bool_value() {
         assert_eq!(Value::Bool(true).type_name(), "Bool");
         assert_eq!(Value::Bool(false).to_string(), "false");

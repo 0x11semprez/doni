@@ -239,6 +239,38 @@ mod tests {
     }
 
     #[test]
+    fn load_produces_data_arc_matching_sample() {
+        let dir = tempfile::tempdir().unwrap();
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 8000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(dir.path().join("b.wav"), spec).unwrap();
+        for i in 0..10 {
+            writer.write_sample((i * 1000) as i16).unwrap();
+        }
+        writer.finalize().unwrap();
+
+        let value = call(
+            "load",
+            &[Value::String("b.wav".to_string())],
+            Some(dir.path()),
+        )
+        .unwrap();
+        match &value {
+            Value::Sound {
+                data_arc, sample, ..
+            } => {
+                assert_eq!(data_arc.len(), sample.data.len());
+                assert_eq!(data_arc.as_ref(), &sample.data);
+            }
+            _ => panic!("expected Sound"),
+        }
+    }
+
+    #[test]
     fn bpm_label_formats_known_and_unknown() {
         assert_eq!(bpm_label(Some(120.04)), "120.0");
         assert_eq!(bpm_label(None), "unknown");

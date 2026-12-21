@@ -1454,6 +1454,59 @@ mod tests {
     }
 
     #[test]
+    fn play_clones_arc_not_data() {
+        let (_dir, path) = wav_fixture(100);
+        let source = format!(
+            "constructor {{\n    sound s = load(\"{path}\")\n    s.play()\n    s.play()\n    play(s)\n}}\n"
+        );
+        let (_, sink, _) = run_source(&source).unwrap();
+        let plays: Vec<_> = sink
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                AudioCommand::Play { data, .. } => Some(data),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(plays.len(), 3);
+        assert!(Arc::ptr_eq(plays[0], plays[1]));
+        assert!(Arc::ptr_eq(plays[1], plays[2]));
+    }
+
+    #[test]
+    fn data_arc_matches_sample_content() {
+        let (_dir, path) = wav_fixture(4);
+        let source = format!("constructor {{\n    sound s = load(\"{path}\")\n    s.play()\n}}\n");
+        let (_, sink, _) = run_source(&source).unwrap();
+        match &sink.commands[0] {
+            AudioCommand::Play { data, .. } => {
+                assert_eq!(data.len(), 4);
+                assert!(data.iter().all(|s| s.abs() > 0.0));
+            }
+            other => panic!("expected Play, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn multiple_plays_no_extra_allocation() {
+        let (_dir, path) = wav_fixture(1000);
+        let source = format!(
+            "constructor {{\n    sound s = load(\"{path}\")\n    s.play()\n    s.play()\n    s.play()\n    s.play()\n    s.play()\n}}\n"
+        );
+        let (_, sink, _) = run_source(&source).unwrap();
+        let arcs: Vec<_> = sink
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                AudioCommand::Play { data, .. } => Some(Arc::as_ptr(data)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(arcs.len(), 5);
+        assert!(arcs.windows(2).all(|w| w[0] == w[1]));
+    }
+
+    #[test]
     fn empty_sample_has_zero_bpm() {
         let (_, output) = run_with_sound(0, "println << s.bpm()").unwrap();
         assert_eq!(output.lines, ["0"]);
