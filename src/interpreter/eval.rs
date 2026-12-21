@@ -1,3 +1,11 @@
+//! Core evaluation logic for the Doni interpreter.
+//!
+//! The [`Interpreter`] walks the AST and evaluates it. Audio commands
+//! (play, stop, volume) go through a [`CommandSink`] trait so the audio
+//! subsystem can be swapped for a test double. Statement and expression
+//! evaluation, function calls, control flow, and typed declarations are
+//! split into sub-files for readability.
+
 use crate::analysis;
 use crate::audio::AudioCommand;
 use crate::error::{DoniError, ErrorKind, SourceLocation};

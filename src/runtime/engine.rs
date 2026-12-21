@@ -1,3 +1,7 @@
+//! The Doni runtime engine: orchestrates lexing, parsing, checking, and
+//! interpretation of Doni source files and REPL lines, then routes audio
+//! commands to the audio engine.
+
 use crate::audio::{AudioCommand, AudioEngine};
 use crate::error::{DoniError, ErrorKind};
 use crate::interpreter::{Interpreter, Output, VecSink};

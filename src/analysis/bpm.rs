@@ -1,12 +1,26 @@
-// BPM detection via energy-based onset detection and autocorrelation.
+//! BPM (beats per minute) detection.
+//!
+//! Uses an energy-based onset detection function followed by autocorrelation
+//! to find the strongest periodic beat in the signal. The search range is
+//! limited to [`MIN_BPM`]..=[`MAX_BPM`] to avoid detecting sub-harmonics
+//! or noise as tempo.
+
+/// Lowest BPM the detector considers. Below this, autocorrelation lags
+/// get too long for typical signals.
 const MIN_BPM: f64 = 60.0;
+/// Highest BPM the detector considers.
 const MAX_BPM: f64 = 200.0;
 
 /// Detect BPM from mono audio samples at the given sample rate.
-/// Returns `None` if the signal is too short or has no detectable rhythm.
+/// Returns `None` if the signal is too short or has no detectable beat.
+///
+/// The algorithm:
+///  1. Compute an onset signal by measuring frame-to-frame energy changes.
+///  2. Autocorrelate the onset signal at lags corresponding to 60-200 BPM.
+///  3. The lag with the highest positive correlation gives the tempo.
 pub fn detect_bpm(samples: &[f32], sample_rate: u32) -> Option<f64> {
     let rate = f64::from(sample_rate);
-    let hop_size = (rate * 0.01) as usize; // 10ms hops
+    let hop_size = (rate * 0.01) as usize; // 10ms hops between frames
     let frame_size = hop_size * 2;
 
     if samples.len() < frame_size * 4 {
@@ -21,7 +35,10 @@ pub fn detect_bpm(samples: &[f32], sample_rate: u32) -> Option<f64> {
     find_bpm_from_onsets(&onset_signal, onset_rate)
 }
 
-/// Compute spectral energy difference onset detection function.
+/// Build an onset detection signal from frame-to-frame energy differences.
+/// Each value is the positive energy increase from one frame to the next.
+/// Energy decreases are clamped to zero because onsets (beats, transients)
+/// show up as sharp energy increases.
 fn compute_onset_signal(samples: &[f32], frame_size: usize, hop_size: usize) -> Vec<f64> {
     let mut onsets = Vec::new();
     let mut prev_energy = 0.0_f64;
@@ -41,7 +58,10 @@ fn compute_onset_signal(samples: &[f32], frame_size: usize, hop_size: usize) -> 
     onsets
 }
 
-/// Find BPM via autocorrelation of the onset signal.
+/// Find BPM by autocorrelating the onset signal. Checks every lag in the
+/// range that corresponds to `MIN_BPM`..`MAX_BPM` and picks the one with the
+/// strongest positive correlation. Returns None if no lag shows positive
+/// correlation (e.g. silence or noise with no periodic beat).
 fn find_bpm_from_onsets(onsets: &[f64], onset_rate: f64) -> Option<f64> {
     let min_lag = (onset_rate * 60.0 / MAX_BPM) as usize;
     let max_lag = (onset_rate * 60.0 / MIN_BPM) as usize;
@@ -66,7 +86,7 @@ fn find_bpm_from_onsets(onsets: &[f64], onset_rate: f64) -> Option<f64> {
             }
         }
 
-        // `lag < onsets.len()`, so `count` is at least 1.
+        // Because lag < onsets.len(), at least one pair overlaps, so count >= 1.
         corr /= count.max(1) as f64;
 
         if corr > best_corr {
@@ -82,7 +102,8 @@ fn find_bpm_from_onsets(onsets: &[f64], onset_rate: f64) -> Option<f64> {
     Some(onset_rate * 60.0 / best_lag as f64)
 }
 
-/// Mix stereo (or multi-channel) audio down to mono by averaging channels.
+/// Downmix multi-channel audio to mono by averaging all channels per frame.
+/// If the input is already mono (channels <= 1), returns a copy unchanged.
 pub fn to_mono(samples: &[f32], channels: u16) -> Vec<f32> {
     if channels <= 1 {
         return samples.to_vec();

@@ -1,20 +1,34 @@
+//! Full sample analysis: computes metadata, levels, BPM, and musical key
+//! for a loaded audio sample.
+
 use crate::analysis::bpm::{detect_bpm, to_mono};
 use crate::analysis::key::{KeyResult, detect_key};
 use crate::sample::Sample;
 
+/// Complete analysis results for one audio sample.
 #[derive(Debug, Clone)]
 pub struct SampleInfo {
+    /// Sample rate in Hz.
     pub sample_rate: u32,
+    /// Number of channels (1 = mono, 2 = stereo).
     pub channels: u16,
+    /// Duration in seconds.
     pub duration_secs: f64,
+    /// Total number of audio frames (each frame has `channels` samples).
     pub total_frames: usize,
+    /// Highest absolute sample value in the entire file.
     pub peak_amplitude: f32,
+    /// Root mean square level across all samples. Gives a sense of
+    /// perceived loudness (higher = louder).
     pub rms_level: f32,
+    /// Detected tempo in beats per minute, if a periodic beat was found.
     pub bpm: Option<f64>,
+    /// Detected musical key (pitch class + major/minor), if detectable.
     pub key: Option<KeyResult>,
 }
 
-/// Analyze a loaded sample and return its properties.
+/// Analyze a loaded sample and return all computed properties.
+/// Downmixes to mono internally for BPM and key detection.
 pub fn analyze(sample: &Sample) -> SampleInfo {
     let total_frames = if sample.channels > 0 {
         sample.data.len() / sample.channels as usize

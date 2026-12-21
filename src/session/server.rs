@@ -1,3 +1,10 @@
+//! Session server: dispatches JSON-RPC requests from the editor.
+//!
+//! Each request runs through the full pipeline (lex, parse, check,
+//! interpret) and the response carries diagnostics and interpreter output.
+//! Audio commands go through a [`PlaybackSink`] when audio is enabled,
+//! or a vec sink for testing.
+
 use std::io::{BufRead, Write};
 
 use serde_json::Value;
@@ -11,6 +18,7 @@ use crate::lexer::Lexer;
 use crate::parser::parse::Parser;
 use crate::runtime::PlaybackSink;
 
+/// Editor session: holds interpreter state between requests.
 pub struct Session<W: Write> {
     writer: W,
     sink: SinkKind,

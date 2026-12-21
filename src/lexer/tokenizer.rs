@@ -1,24 +1,38 @@
+//! The Doni tokenizer. Scans source text character by character and
+//! produces a flat list of tokens. Tracks line and column numbers for
+//! error reporting.
+
 use crate::error::{DoniError, ErrorCode, ErrorKind, SourceLocation};
 use crate::lexer::operators;
 use crate::lexer::token::{Span, Token, TokenKind};
 
+/// The lexer. Create one per source string, call [`tokenize`](Self::tokenize)
+/// to get the token list. Each Lexer is single-use.
 #[derive(Debug)]
 pub struct Lexer {
+    /// Source text as a Vec of chars (for indexed random access).
     source: Vec<char>,
+    /// Tokens accumulated during scanning.
     tokens: Vec<Token>,
+    /// Start position (in chars) of the current token being scanned.
     start: usize,
+    /// Current read position (in chars).
     current: usize,
+    /// Current 1-based line number.
     line: usize,
+    /// Current 1-based column number.
     column: usize,
+    /// Column where the current token started.
     start_column: usize,
 }
 
 #[allow(clippy::indexing_slicing)]
 impl Lexer {
+    /// Create a new lexer for the given source text. Pre-allocates the
+    /// token list assuming roughly one token per four characters.
     pub fn new(source: &str) -> Self {
         Self {
             source: source.chars().collect(),
-            // Roughly one token per four characters in typical Doni code.
             tokens: Vec::with_capacity(source.len() / 4 + 1),
             start: 0,
             current: 0,
@@ -28,6 +42,8 @@ impl Lexer {
         }
     }
 
+    /// Scan the entire source and return all tokens, ending with Eof.
+    /// Returns an error on the first invalid character or unterminated string.
     pub fn tokenize(&mut self) -> Result<Vec<Token>, DoniError> {
         while !self.is_at_end() {
             self.start = self.current;

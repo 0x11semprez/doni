@@ -1,12 +1,22 @@
+//! Static analysis for the `meta` block.
+//!
+//! The meta block is for analysis-only code: BPM detection, key analysis,
+//! metadata queries. No audio-mutating calls (play, stop, gain, effects)
+//! or I/O (load, save) are allowed. This checker walks the AST inside
+//! `meta {}` and reports violations before the program runs.
+
 use crate::error::DoniError;
 use crate::parser::ast::{
     BlockKind, CForLoop, Expr, FunctionDecl, IfStmt, Program, Statement, SwitchStmt,
 };
 use std::collections::{HashMap, HashSet};
 
+/// Methods that mutate audio state; forbidden in the meta block.
 const MUTATING_METHODS: &[&str] = &["play", "stop", "gain", "volume", "reverb", "delay", "eq"];
+/// I/O functions; forbidden in the meta block.
 const IO_FUNCTIONS: &[&str] = &["load", "save"];
 
+/// Walk the meta block and return any violations found.
 pub fn check_meta(program: &Program) -> Vec<DoniError> {
     let meta = match &program.meta {
         Some(block) if block.kind == BlockKind::Meta => block,

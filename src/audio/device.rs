@@ -1,11 +1,12 @@
-//! Keeps the output stream on the system default output device.
+//! Manages the system audio output device and follows device changes.
 //!
-//! A dedicated thread owns the stream (cpal streams cannot move between
-//! threads on every platform). It checks the default device every
-//! [`POLL_INTERVAL`] and reopens the stream when the default changes, for
-//! example when headphones are plugged in, or when the stream reports that
-//! its device is gone. Sounds keep playing across the switch because the
-//! mixer state lives in the renderer, not in the stream.
+//! A dedicated thread owns the cpal stream because cpal streams cannot safely
+//! move between threads on every platform. This thread polls the default
+//! output device every [`POLL_INTERVAL`] and reopens the stream when the
+//! default changes (e.g. headphones plugged in) or when the existing stream
+//! reports that its device disconnected. Audio playback survives device
+//! switches because the mixer state lives in the [`Renderer`], not in the
+//! stream itself.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -54,11 +55,13 @@ pub trait OutputBackend: Send + 'static {
     ) -> Result<Self::Stream, DoniError>;
 }
 
-/// What the device thread runs: given the stop flag and a channel for its
-/// first report (stream playing, or why it could not start).
+/// Closure signature for the device thread body. Receives a stop flag
+/// (set to true when the thread should exit) and a one-shot channel to
+/// report whether the first stream opened successfully.
 type ThreadBody = dyn FnOnce(&AtomicBool, mpsc::Sender<Result<(), DoniError>>) + Send;
 
-/// Handle to the running device thread.
+/// Handle to the background thread that owns the cpal output stream.
+/// Call [`stop`](DeviceThread::stop) to shut down playback and join the thread.
 #[derive(Debug)]
 pub struct DeviceThread {
     stop: Arc<AtomicBool>,
@@ -90,8 +93,8 @@ impl DeviceThread {
             .spawn(move || body(&thread_stop, ready_tx));
         let handle = spawned.map_err(spawn_error)?;
 
-        // The thread always reports before it exits, so a closed channel
-        // only happens if it panicked.
+        // The thread always sends one result before exiting. A closed
+        // channel means the thread panicked before it could report.
         let started = match ready_rx.recv() {
             Ok(Ok(())) => return Ok(Self { stop, handle }),
             Ok(Err(e)) => e,
@@ -118,7 +121,9 @@ fn audio_error(message: impl Into<String>) -> DoniError {
     DoniError::new(ErrorKind::Audio, message)
 }
 
-/// Body of the device thread.
+/// Main loop of the device thread. Opens the default output device, streams
+/// audio through it, and reopens when the device changes or disconnects.
+/// If no device is available after startup, waits and retries.
 fn follow_default<B: OutputBackend>(
     backend: &B,
     renderer: &Renderer,
@@ -138,8 +143,9 @@ fn follow_default<B: OutputBackend>(
                 {
                     thread::park_timeout(poll);
                 }
-                // The callback has stopped once the stream is gone, so the
-                // mixer state is back in the renderer for the next stream.
+                // Dropping the stream stops the cpal callback. The mixer
+                // state stays in the Renderer (shared via Arc<Mutex>),
+                // so the next stream picks up where this one left off.
                 drop(stream);
             }
             Err(e) => {
@@ -147,14 +153,16 @@ fn follow_default<B: OutputBackend>(
                     let _ = tx.send(Err(e));
                     return;
                 }
-                // Lost the device after startup: wait for one to come back.
+                // Device disappeared after initial startup succeeded.
+                // Sleep and try again next poll cycle.
                 thread::park_timeout(poll);
             }
         }
     }
 }
 
-/// Open the default device with the mixer set to its sample rate.
+/// Open the default output device. Sets the renderer's output sample rate
+/// to match the device so it can resample if needed.
 fn open<B: OutputBackend>(
     backend: &B,
     renderer: &Renderer,
@@ -166,13 +174,15 @@ fn open<B: OutputBackend>(
     Ok((stream, config.name, failed))
 }
 
-/// Whether the stream on device `current` must be reopened: the default
-/// device changed, there is none, or the stream reported a failure.
+/// Check whether the current stream needs to be reopened. Returns true if
+/// the default device name changed, there is no default device, or the
+/// stream's error callback set the `failed` flag (device disconnected).
 fn needs_reopen(current: &str, default: Option<&str>, failed: &AtomicBool) -> bool {
     failed.load(Ordering::Acquire) || default != Some(current)
 }
 
-/// The real backend, on cpal's default host.
+/// Production backend that wraps cpal's default host. Used in the real
+/// binary; tests substitute a fake backend instead.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CpalBackend;
 

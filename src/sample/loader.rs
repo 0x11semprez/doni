@@ -1,3 +1,10 @@
+//! Loads audio files from disk into in-memory `Sample` structs.
+//!
+//! Uses symphonia for codec detection and decoding. Symphonia handles WAV,
+//! FLAC, MP3, OGG/Vorbis, and other formats, so callers do not need to care
+//! about the on-disk encoding. The output is always interleaved f32 samples
+//! normalized to the [-1.0, 1.0] range.
+
 use crate::error::{DoniError, ErrorKind};
 use std::path::Path;
 use symphonia::core::audio::SampleBuffer;
@@ -8,14 +15,22 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
+/// A decoded audio sample stored as interleaved f32 data in memory.
+/// Ready to be sent to the audio engine for playback.
 #[derive(Debug, Clone)]
 pub struct Sample {
+    /// Interleaved sample data, normalized to [-1.0, 1.0].
     pub data: Vec<f32>,
+    /// Sample rate in Hz (e.g. 44100, 48000).
     pub sample_rate: u32,
+    /// Number of interleaved channels (1 = mono, 2 = stereo).
     pub channels: u16,
+    /// Total duration in seconds, computed from frame count and sample rate.
     pub duration_secs: f64,
 }
 
+/// Stateless loader that reads audio files from disk and decodes them
+/// into [`Sample`] structs using symphonia.
 #[derive(Debug)]
 pub struct SampleLoader;
 
@@ -79,7 +94,9 @@ fn decode_all(mut format: Box<dyn FormatReader>) -> Result<Sample, DoniError> {
     })
 }
 
-/// Id, sample rate, channel count and codec parameters of a track.
+/// Extract the track ID, sample rate, channel count, and codec parameters
+/// from a symphonia track. Returns an error if no track exists or if the
+/// sample rate is missing/zero. Defaults to 1 channel if not specified.
 fn track_info(track: Option<&Track>) -> Result<(u32, u32, u16, CodecParameters), DoniError> {
     let track = track
         .ok_or_else(|| DoniError::new(ErrorKind::SampleLoad, "no audio tracks found in file"))?;
@@ -92,6 +109,7 @@ fn track_info(track: Option<&Track>) -> Result<(u32, u32, u16, CodecParameters),
     Ok((track.id, sample_rate, channels, params.clone()))
 }
 
+/// Create a symphonia decoder for the given codec parameters.
 fn make_decoder(params: &CodecParameters) -> Result<Box<dyn Decoder>, DoniError> {
     symphonia::default::get_codecs()
         .make(params, &DecoderOptions::default())
@@ -103,6 +121,7 @@ fn make_decoder(params: &CodecParameters) -> Result<Box<dyn Decoder>, DoniError>
         })
 }
 
+/// Decode one packet into interleaved f32 samples using the given decoder.
 fn decode_interleaved(decoder: &mut dyn Decoder, packet: &Packet) -> SymphoniaResult<Vec<f32>> {
     let decoded = decoder.decode(packet)?;
     let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, *decoded.spec());

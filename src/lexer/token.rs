@@ -1,18 +1,29 @@
+//! Token types and source location tracking for the Doni lexer.
+
+/// A range in the source text, with line and column for diagnostics.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Span {
+    /// Byte offset where this token starts in the source.
     pub start: usize,
+    /// Byte offset just past the end of this token.
     pub end: usize,
+    /// 1-based line number.
     pub line: usize,
+    /// 1-based column number.
     pub column: usize,
 }
 
+/// A single lexed token: its kind, the original source text, and where
+/// it appeared in the input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Token {
     pub kind: TokenKind,
+    /// The exact source text that produced this token.
     pub lexeme: String,
     pub span: Span,
 }
 
+/// Every kind of token the Doni lexer can produce.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TokenKind {
     // Metadata
@@ -105,6 +116,8 @@ pub enum TokenKind {
 }
 
 impl TokenKind {
+    /// Map a string to its keyword token kind, if it is a reserved word.
+    /// Returns `None` for identifiers that are not keywords.
     pub fn keyword_from_str(s: &str) -> Option<Self> {
         match s {
             "use" => Some(Self::Use),

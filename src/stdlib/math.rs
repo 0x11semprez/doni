@@ -1,3 +1,9 @@
+//! Math stdlib: abs, floor, ceil, round, min, max, clamp, trig functions,
+//! and dB/linear conversions.
+//!
+//! All functions are pure (no side effects) and operate on floats.
+//! Integer arguments are promoted to float automatically.
+
 use crate::error::{DoniError, ErrorKind};
 use crate::interpreter::Value;
 

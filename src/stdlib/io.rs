@@ -1,3 +1,9 @@
+//! I/O stdlib: `load` (sample loading) and `info` (sample analysis).
+//!
+//! These run on the interpreter thread, never on the audio thread.
+//! Each loaded sample gets a unique ID from an atomic counter so the
+//! audio engine can tell sounds apart.
+
 use crate::analysis;
 use crate::error::{DoniError, ErrorKind};
 use crate::interpreter::Value;
@@ -6,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// Monotonic counter for unique sample handle IDs.
 static NEXT_HANDLE_ID: AtomicU64 = AtomicU64::new(1_000_000);
 
 fn next_handle_id() -> u64 {

@@ -1,3 +1,9 @@
+//! The Doni language server: implements the LSP trait from `tower-lsp`.
+//!
+//! On each text change the server re-lexes and re-parses the file, then
+//! pushes diagnostics, completions, hover info, go-to-definition,
+//! semantic tokens, and formatting edits back to the editor.
+
 use std::collections::HashMap;
 use std::sync::Mutex;
 

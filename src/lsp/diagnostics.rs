@@ -1,3 +1,8 @@
+//! Converts Doni errors into LSP diagnostics for the editor.
+//!
+//! Doni uses 1-based lines and columns; LSP uses 0-based. This module
+//! handles the translation so squiggly underlines land on the right spot.
+
 use crate::error::{DoniError, ErrorKind};
 use tower_lsp::lsp_types::{
     Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, Location, NumberOrString,

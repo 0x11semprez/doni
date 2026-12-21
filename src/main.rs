@@ -1,3 +1,10 @@
+//! Entry point for the `doni` binary.
+//!
+//! Dispatches to the appropriate mode based on CLI arguments:
+//! run a file, evaluate an expression, start a REPL, dump tokens/AST for
+//! debugging, format source files, or start a session server for editor
+//! integration.
+
 use doni::cli::{Action, Cli};
 use doni::interpreter::Interpreter;
 use doni::lexer::Lexer;
@@ -43,6 +50,9 @@ fn main() -> ExitCode {
     }
 }
 
+/// Start session mode: a JSON-based protocol server that editors use to send
+/// commands and receive results over stdin/stdout. Set `DONI_NO_AUDIO=1` to
+/// disable audio output (useful for testing or headless environments).
 fn run_session_mode() -> ExitCode {
     let no_audio = std::env::var("DONI_NO_AUDIO").is_ok_and(|v| !v.is_empty() && v != "0");
     let stdout = std::io::stdout().lock();
@@ -97,8 +107,9 @@ fn run_source(source: &str, label: &str, base_dir: Option<std::path::PathBuf>) -
             if let Some(e) = sink.device_error() {
                 eprintln!("warning: sound disabled: {e}");
             }
-            // Keep the process (and the audio stream) alive until every
-            // sound has played. Ctrl-C stops early.
+            // Block until all queued audio finishes playing. Without this,
+            // the process would exit and cpal would drop the audio stream
+            // before playback completes. Ctrl-C interrupts early.
             sink.wait_until_finished();
             ExitCode::SUCCESS
         }

@@ -183,12 +183,22 @@ pub struct ReverbEffect {
     wet: f32,
 }
 
+/// A comb filter: feeds the output back into a delay line.
+/// In a Schroeder reverb, multiple comb filters run in parallel with
+/// different delay lengths (mutually prime to avoid resonance) to simulate
+/// the dense reflections of a room. The damping low-pass filter models
+/// how high frequencies are absorbed by walls and air.
 #[derive(Debug, Clone)]
 struct CombFilter {
+    /// Circular delay buffer, pre-allocated at construction.
     buffer: Vec<f32>,
+    /// Current write position in the circular buffer.
     pos: usize,
+    /// How much of the delayed signal feeds back (0.0 = no feedback).
     feedback: f32,
+    /// Low-pass damping coefficient (0.0 = no damping, 1.0 = heavy damping).
     damp: f32,
+    /// Previous filtered output sample, used by the one-pole low-pass.
     prev: f32,
 }
 
@@ -203,12 +213,15 @@ impl CombFilter {
         }
     }
 
+    /// Process one sample through the comb filter. Reads the delayed output,
+    /// applies a one-pole low-pass for damping, writes input + feedback back.
     #[inline]
     fn process_sample(&mut self, input: f32) -> f32 {
         let buf_len = self.buffer.len();
         let output = self.buffer.get(self.pos).copied().unwrap_or(0.0);
 
-        // Low-pass filter on feedback path
+        // One-pole low-pass on the feedback path: smooths the delayed signal
+        // to simulate high-frequency absorption in a room.
         self.prev = self.prev.mul_add(self.damp, output * (1.0 - self.damp));
         let write_val = self.prev.mul_add(self.feedback, input);
 
@@ -228,9 +241,15 @@ impl CombFilter {
     }
 }
 
+/// An all-pass filter: passes all frequencies with equal gain but
+/// smears the phase, which diffuses the reverb and makes it sound
+/// denser. In the Schroeder design, two all-pass filters run in
+/// series after the parallel comb filters.
 #[derive(Debug, Clone)]
 struct AllPassFilter {
+    /// Circular delay buffer, pre-allocated at construction.
     buffer: Vec<f32>,
+    /// Current read/write position in the circular buffer.
     pos: usize,
 }
 
@@ -256,9 +275,12 @@ impl AllPassFilter {
     }
 }
 
-/// Base comb delay lengths at 44100 Hz (Schroeder classic, mutually prime).
+/// Base comb filter delay lengths in samples at 44100 Hz.
+/// These are mutually prime to avoid creating audible resonances
+/// when their echoes overlap. Scaled to the actual sample rate at
+/// construction time.
 const COMB_LENGTHS: [usize; 4] = [1116, 1188, 1277, 1356];
-/// Base all-pass delay lengths at 44100 Hz.
+/// Base all-pass filter delay lengths in samples at 44100 Hz.
 const ALLPASS_LENGTHS: [usize; 2] = [225, 556];
 
 impl ReverbEffect {
@@ -341,10 +363,8 @@ impl Effect for ReverbEffect {
                 }
             }
             "room_size" => {
-                // room_size changes delay lengths — but resizing buffers
-                // allocates, so we only adjust feedback as a proxy in
-                // real-time. Full resize would happen on a non-RT thread.
-                // For now, map room_size to feedback scaling.
+                // Resizing delay buffers allocates, which is forbidden on
+                // the audio thread. Approximate by adjusting feedback instead.
                 if !(0.0..=1.0).contains(&value) {
                     return false;
                 }
@@ -358,6 +378,9 @@ impl Effect for ReverbEffect {
     }
 }
 
+/// Scale a base delay length from 44100 Hz to the actual sample rate,
+/// then apply the room size factor. The room factor maps [0.0, 1.0]
+/// to a [0.5, 1.0] multiplier on the delay length.
 fn scale_delay(base: usize, rate_scale: f32, room: f32) -> usize {
     ((base as f32) * rate_scale * room.mul_add(0.5, 0.5)) as usize
 }
@@ -374,18 +397,22 @@ fn scale_delay(base: usize, rate_scale: f32, room: f32) -> usize {
 /// - `"q"` — quality factor (default 1.0, clamped to 0.1–30.0)
 #[derive(Debug)]
 pub struct EqEffect {
-    // Biquad coefficients
+    // Biquad filter coefficients. These define the transfer function
+    // H(z) = (b0 + b1*z^-1 + b2*z^-2) / (1 + a1*z^-1 + a2*z^-2).
+    // Recomputed whenever frequency, gain, or Q changes.
     b0: f32,
     b1: f32,
     b2: f32,
     a1: f32,
     a2: f32,
-    // State
+    // Filter state: previous two input (x) and output (y) samples.
+    // Needed for the Direct Form I difference equation.
     x1: f32,
     x2: f32,
     y1: f32,
     y2: f32,
-    // Params for recomputation
+    // User-facing parameters, stored so we can recompute coefficients
+    // when any one of them changes.
     frequency: f32,
     gain_db: f32,
     q: f32,
@@ -414,6 +441,9 @@ impl EqEffect {
         eq
     }
 
+    /// Recalculate biquad coefficients from the current frequency, gain, and Q.
+    /// Uses the peaking EQ formulas from Robert Bristow-Johnson's Audio EQ
+    /// Cookbook. Frequency is clamped below Nyquist, Q is clamped to [0.1, 30.0].
     fn recompute_coefficients(&mut self) {
         let freq = self.frequency.clamp(20.0, self.sample_rate * 0.49);
         let q = self.q.clamp(0.1, 30.0);
