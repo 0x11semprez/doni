@@ -95,9 +95,9 @@ pub fn read_message(reader: &mut impl BufRead) -> io::Result<Option<String>> {
             break;
         }
 
-        if let Some(Ok(len)) = trimmed
-            .strip_prefix("Content-Length:")
-            .map(|s| s.trim().parse::<usize>())
+        if let Some((name, value)) = trimmed.split_once(':')
+            && name.eq_ignore_ascii_case("Content-Length")
+            && let Ok(len) = value.trim().parse::<usize>()
         {
             content_length = Some(len);
         }
@@ -208,6 +208,159 @@ mod tests {
         let req: Request = serde_json::from_str(raw).unwrap();
         assert_eq!(req.method, "doni/shutdown");
         assert!(req.params.is_null());
+    }
+
+    #[test]
+    fn read_lowercase_content_length() {
+        let raw = "content-length: 2\r\n\r\n{}";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        assert_eq!(read_message(&mut reader).unwrap().unwrap(), "{}");
+    }
+
+    #[test]
+    fn read_mixed_case_content_length() {
+        for header in [
+            "CONTENT-LENGTH",
+            "content-LENGTH",
+            "Content-length",
+            "cOnTeNt-LeNgTh",
+        ] {
+            let raw = format!("{header}: 2\r\n\r\n{{}}");
+            let mut reader = io::BufReader::new(raw.as_bytes());
+            assert_eq!(
+                read_message(&mut reader).unwrap().unwrap(),
+                "{}",
+                "failed for header: {header}"
+            );
+        }
+    }
+
+    #[test]
+    fn read_content_length_no_space_after_colon() {
+        let raw = "content-length:2\r\n\r\n{}";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        assert_eq!(read_message(&mut reader).unwrap().unwrap(), "{}");
+    }
+
+    #[test]
+    fn read_content_length_extra_whitespace() {
+        let raw = "Content-Length:   2   \r\n\r\n{}";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        assert_eq!(read_message(&mut reader).unwrap().unwrap(), "{}");
+    }
+
+    #[test]
+    fn read_similar_header_name_does_not_match() {
+        let raw = "X-Content-Length: 2\r\n\r\n{}";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        let err = read_message(&mut reader).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn read_content_length_among_other_headers() {
+        let raw = "X-Custom: foo\r\ncontent-length: 2\r\nX-Other: bar\r\n\r\n{}";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        assert_eq!(read_message(&mut reader).unwrap().unwrap(), "{}");
+    }
+
+    #[test]
+    fn read_non_numeric_content_length_is_ignored() {
+        let raw = "Content-Length: abc\r\n\r\n{}";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        let err = read_message(&mut reader).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn read_content_length_zero() {
+        let raw = "Content-Length: 0\r\n\r\n";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        assert_eq!(read_message(&mut reader).unwrap().unwrap(), "");
+    }
+
+    #[test]
+    fn read_duplicate_content_length_last_wins() {
+        let raw = "Content-Length: 5\r\ncontent-length: 2\r\n\r\n{}";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        assert_eq!(read_message(&mut reader).unwrap().unwrap(), "{}");
+    }
+
+    #[test]
+    fn read_content_length_leading_zeros() {
+        let raw = "Content-Length: 002\r\n\r\n{}";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        assert_eq!(read_message(&mut reader).unwrap().unwrap(), "{}");
+    }
+
+    #[test]
+    fn read_truncated_body_returns_error() {
+        let raw = "Content-Length: 100\r\n\r\nshort";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        let err = read_message(&mut reader).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::UnexpectedEof);
+    }
+
+    #[test]
+    fn read_empty_content_length_value() {
+        let raw = "Content-Length:   \r\n\r\n";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        let err = read_message(&mut reader).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn read_header_only_colon() {
+        let raw = ": 2\r\n\r\n{}";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        let err = read_message(&mut reader).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn read_header_no_colon() {
+        let raw = "Content-Length 2\r\n\r\n";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        let err = read_message(&mut reader).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn read_eof_mid_headers() {
+        let raw = "Content-Length: 2\r\n";
+        let mut reader = io::BufReader::new(raw.as_bytes());
+        assert!(read_message(&mut reader).unwrap().is_none());
+    }
+
+    #[test]
+    fn write_message_broken_writer() {
+        struct FailWriter;
+        impl Write for FailWriter {
+            fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+                Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken"))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken"))
+            }
+        }
+        let err = write_message(&mut FailWriter, "{}").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::BrokenPipe);
+    }
+
+    #[test]
+    fn write_response_broken_writer() {
+        struct FailWriter;
+        impl Write for FailWriter {
+            fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+                Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken"))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken"))
+            }
+        }
+        let resp = Response::success(Value::Number(1.into()), serde_json::json!("ok"));
+        let err = write_response(&mut FailWriter, &resp).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::BrokenPipe);
     }
 
     #[test]
