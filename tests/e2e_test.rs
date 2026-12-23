@@ -255,6 +255,18 @@ fn eval_with_use_statements() {
 }
 
 #[test]
+fn eval_braced_use_imports() {
+    doni()
+        .args([
+            "-e",
+            "use std::thread::{ constructor, realtime, actual }\nconstructor { println << \"braced ok\" << endl; }",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("braced ok"));
+}
+
+#[test]
 fn eval_meta_block() {
     doni()
         .args(["-e", "meta { println << \"from meta\"; }"])

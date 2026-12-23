@@ -57,7 +57,7 @@ impl Parser {
             }
 
             match self.peek_kind() {
-                TokenKind::Use => uses.push(self.parse_use()?),
+                TokenKind::Use => uses.extend(self.parse_use()?),
                 TokenKind::Constructor => {
                     if constructor.is_some() {
                         return Err(self
@@ -96,7 +96,7 @@ impl Parser {
         })
     }
 
-    fn parse_use(&mut self) -> Result<UseDecl, DoniError> {
+    fn parse_use(&mut self) -> Result<Vec<UseDecl>, DoniError> {
         let span = self.current_span();
         self.expect(&TokenKind::Use)?;
         let mut path = Vec::new();
@@ -105,6 +105,9 @@ impl Parser {
 
         while self.check(&TokenKind::DoubleColon) {
             self.advance();
+            if self.check(&TokenKind::LeftBrace) {
+                return self.parse_braced_imports(&path, &span);
+            }
             path.push(self.expect_identifier_or_keyword()?);
         }
 
@@ -112,7 +115,41 @@ impl Parser {
             self.advance();
         }
 
-        Ok(UseDecl { path, span })
+        Ok(vec![UseDecl { path, span }])
+    }
+
+    fn parse_braced_imports(
+        &mut self,
+        prefix: &[String],
+        span: &Span,
+    ) -> Result<Vec<UseDecl>, DoniError> {
+        self.expect(&TokenKind::LeftBrace)?;
+        let mut decls = Vec::new();
+
+        loop {
+            self.skip_comments();
+            if self.check(&TokenKind::RightBrace) {
+                break;
+            }
+            let name = self.expect_import_name()?;
+            let mut full_path = prefix.to_owned();
+            full_path.push(name);
+            decls.push(UseDecl {
+                path: full_path,
+                span: span.clone(),
+            });
+            if !self.check(&TokenKind::Comma) {
+                break;
+            }
+            self.advance();
+        }
+
+        self.expect(&TokenKind::RightBrace)?;
+        if self.check(&TokenKind::Semicolon) {
+            self.advance();
+        }
+
+        Ok(decls)
     }
 
     fn parse_block(&mut self, kind: BlockKind) -> Result<Block, DoniError> {
@@ -715,6 +752,22 @@ impl Parser {
         }
     }
 
+    fn expect_import_name(&mut self) -> Result<String, DoniError> {
+        let kind = self.peek_kind();
+        if kind == TokenKind::Identifier
+            || TokenKind::keyword_from_str(&self.tokens[self.current].lexeme).is_some()
+        {
+            Ok(self.advance().lexeme.clone())
+        } else {
+            let token = &self.tokens[self.current];
+            Err(Self::error_at(
+                &token.span,
+                format!("expected import name, found '{}'", token.lexeme),
+            )
+            .with_code(ErrorCode::E002))
+        }
+    }
+
     fn skip_comments(&mut self) {
         while !self.is_at_end() && self.tokens[self.current].kind == TokenKind::Comment {
             self.current += 1;
@@ -828,6 +881,46 @@ mod tests {
     fn use_with_semicolon() {
         let program = parse_source("use std::audio;").unwrap();
         assert_eq!(program.uses[0].path, vec!["std", "audio"]);
+    }
+
+    #[test]
+    fn braced_use_imports() {
+        let program = parse_source("use std::thread::{ constructor, realtime, actual }").unwrap();
+        assert_eq!(program.uses.len(), 3);
+        assert_eq!(program.uses[0].path, vec!["std", "thread", "constructor"]);
+        assert_eq!(program.uses[1].path, vec!["std", "thread", "realtime"]);
+        assert_eq!(program.uses[2].path, vec!["std", "thread", "actual"]);
+    }
+
+    #[test]
+    fn braced_use_imports_with_semicolon() {
+        let program = parse_source("use std::thread::{ constructor, realtime };").unwrap();
+        assert_eq!(program.uses.len(), 2);
+        assert_eq!(program.uses[0].path, vec!["std", "thread", "constructor"]);
+        assert_eq!(program.uses[1].path, vec!["std", "thread", "realtime"]);
+    }
+
+    #[test]
+    fn braced_use_single_import() {
+        let program = parse_source("use std::thread::{ constructor }").unwrap();
+        assert_eq!(program.uses.len(), 1);
+        assert_eq!(program.uses[0].path, vec!["std", "thread", "constructor"]);
+    }
+
+    #[test]
+    fn braced_use_trailing_comma() {
+        let program = parse_source("use std::thread::{ constructor, realtime, }").unwrap();
+        assert_eq!(program.uses.len(), 2);
+    }
+
+    #[test]
+    fn braced_use_mixed_with_simple() {
+        let source = "use std::audio\nuse std::thread::{ constructor, realtime }";
+        let program = parse_source(source).unwrap();
+        assert_eq!(program.uses.len(), 3);
+        assert_eq!(program.uses[0].path, vec!["std", "audio"]);
+        assert_eq!(program.uses[1].path, vec!["std", "thread", "constructor"]);
+        assert_eq!(program.uses[2].path, vec!["std", "thread", "realtime"]);
     }
 
     #[test]
