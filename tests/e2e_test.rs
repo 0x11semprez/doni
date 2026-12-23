@@ -615,7 +615,7 @@ fn gain_non_numeric_arg_errors() {
 
     let escaped = file.path().display().to_string().replace('\\', "\\\\");
     let code =
-        format!("constructor {{\n    sound s = load(\"{escaped}\");\n    s.gain(\"loud\");\n}}",);
+        format!("constructor {{\n    sound s = load(\"{escaped}\");\n    s.gain(\"loud\");\n}}");
     doni()
         .env("DONI_NO_AUDIO", "1")
         .args(["-e", &code])
