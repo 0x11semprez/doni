@@ -22,5 +22,5 @@ nodiscard float computeGain(float input, float factor) {
 
 // Case 5: Function with parameters
 void printSample(double sample, int index) {
-    print << "sample " << index << ": " << sample;
+    println << "sample " << index << ": " << sample;
 }

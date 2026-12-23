@@ -101,7 +101,7 @@ fn run_source(source: &str, label: &str, base_dir: Option<std::path::PathBuf>) -
     match interp.run(&program) {
         Ok(_) => {
             for line in &interp.output().lines {
-                println!("{line}");
+                print!("{line}");
             }
             let sink = interp.into_sink();
             if let Some(e) = sink.device_error() {

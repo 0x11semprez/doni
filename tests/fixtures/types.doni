@@ -22,10 +22,10 @@ constructor {
     recent.push(3);
     vector<double> buffer;
 
-    println << "count: " << count << endl;
-    println << "bigCount: " << bigCount << endl;
-    println << "volume: " << volume << endl;
-    println << "ref: " << ref << endl;
-    println << "recent: " << recent << endl;
-    println << "buffer: " << buffer.size() << endl;
+    println << "count: " << count;
+    println << "bigCount: " << bigCount;
+    println << "volume: " << volume;
+    println << "ref: " << ref;
+    println << "recent: " << recent;
+    println << "buffer: " << buffer.size();
 }

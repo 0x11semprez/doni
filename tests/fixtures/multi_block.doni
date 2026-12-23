@@ -4,11 +4,11 @@ use std::io
 constructor {
     vector<double> x = 42;
     vector<double> name = "doni";
-    println << "init: " << x << endl;
+    println << "init: " << x;
 }
 
 meta {
-    println << "meta block" << endl;
+    println << "meta block";
 }
 
 realtime {

@@ -1,4 +1,4 @@
 constructor {
-    println << "this line is fine" << endl;
+    println << "this line is fine";
     ??? broken syntax here;
 }

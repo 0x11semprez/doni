@@ -40,7 +40,7 @@ fn crlf_and_non_ascii_path() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mélange types.doni");
     let source = "constructor {\r\n    float f = 0.1;\r\n    double d = 0.1;\r\n    \
-                  println << f << \" \" << d << endl;\r\n}\r\n";
+                  println << f << \" \" << d;\r\n}\r\n";
     std::fs::write(&path, source).unwrap();
     doni()
         .arg(&path)

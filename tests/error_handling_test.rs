@@ -40,7 +40,7 @@ fn run(dir: &Path, file: &str, form: &str, newline: &str) -> assert_cmd::assert:
         &format!("    sound s = {load};"),
         "}",
         "meta {",
-        "    println << \"loaded \" << s.name << endl;",
+        "    println << \"loaded \" << s.name;",
         "}",
         "",
     ]

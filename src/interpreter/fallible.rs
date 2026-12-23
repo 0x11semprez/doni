@@ -218,7 +218,7 @@ mod tests {
 
     fn program(load: &str) -> String {
         format!(
-            "use std::io\nconstructor {{\n    sound s = {load};\n}}\nmeta {{\n    println << s.name << endl;\n}}\n"
+            "use std::io\nconstructor {{\n    sound s = {load};\n}}\nmeta {{\n    println << s.name;\n}}\n"
         )
     }
 
@@ -231,7 +231,7 @@ mod tests {
             format!("load(\"{good}\")??"),
         ] {
             let lines = run(&program(&form)).unwrap();
-            assert_eq!(lines, vec![good.clone()]);
+            assert_eq!(lines, vec![format!("{good}\n")]);
         }
     }
 

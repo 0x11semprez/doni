@@ -191,7 +191,7 @@ mod tests {
             "println << a << \",\" << b << \",\" << c << \",\" << d << \",\" << e2",
             " << \",\" << f << g << \",\" << h.size() << \",\" << i << \",\" << j.capacity()"
         ));
-        assert_eq!(lines, vec!["0,0,0,0,0,,0,[],1024"]);
+        assert_eq!(lines, vec!["0,0,0,0,0,,0,[],1024\n"]);
     }
 
     #[test]
@@ -200,13 +200,13 @@ mod tests {
             "float f = 0.1; double d = 0.1; llfloat l = 0.1;\n",
             "println << f\nprintln << d\nprintln << l"
         ));
-        assert_eq!(lines, vec!["0.10000000149011612", "0.1", "0.1"]);
+        assert_eq!(lines, vec!["0.10000000149011612\n", "0.1\n", "0.1\n"]);
     }
 
     #[test]
     fn int_goes_into_double_as_float() {
         let lines = out("double d = 3; float f = 2;\nd = 4\nprintln << d << \" \" << f");
-        assert_eq!(lines, vec!["4 2"]);
+        assert_eq!(lines, vec!["4 2\n"]);
     }
 
     #[test]
@@ -253,7 +253,7 @@ mod tests {
         ));
         assert_eq!(
             lines,
-            vec!["42 0.10000000149011612 hi 9223372036854775807", "7"]
+            vec!["42 0.10000000149011612 hi 9223372036854775807\n", "7\n"]
         );
         assert!(
             err("auto x = 1;\nx = \"no\"")
@@ -271,7 +271,7 @@ mod tests {
         let loc = e.location.unwrap();
         assert_eq!((loc.line, loc.column), (3, 6));
         let lines = out("const float pi = 0.5;\nprintln << pi");
-        assert_eq!(lines, vec!["0.5"]);
+        assert_eq!(lines, vec!["0.5\n"]);
     }
 
     #[test]
@@ -280,16 +280,16 @@ mod tests {
             "float volume = 0.75;\nfloat& volRef = volume;\n",
             "volRef = 0.5\nprintln << volume\nvolume = 0.25\nprintln << volRef"
         ));
-        assert_eq!(lines, vec!["0.5", "0.25"]);
+        assert_eq!(lines, vec!["0.5\n", "0.25\n"]);
         let lines = out("int a = 1;\nauto& r = a;\nint& rr = r;\nrr = 9\nprintln << a");
-        assert_eq!(lines, vec!["9"]);
+        assert_eq!(lines, vec!["9\n"]);
     }
 
     #[test]
     fn const_reference_is_read_only() {
         let lines =
             out("string_view label = \"reverb\";\nconst auto& ref = label;\nprintln << ref");
-        assert_eq!(lines, vec!["reverb"]);
+        assert_eq!(lines, vec!["reverb\n"]);
         let e = err("string label = \"a\";\nconst auto& ref = label;\nref = \"b\"");
         assert!(e.message.contains("it is const"));
         assert!(
@@ -326,14 +326,14 @@ mod tests {
             "ring_buffer<int, 3> rb;\nrb.push(1)\nrb.push(2)\nrb.push(3)\nrb.push(4)\n",
             "println << rb << \" \" << rb.size() << \" \" << rb.capacity()"
         ));
-        assert_eq!(lines, vec!["[2, 3, 4] 3 3"]);
+        assert_eq!(lines, vec!["[2, 3, 4] 3 3\n"]);
     }
 
     #[test]
     fn buffer_write_past_end_is_an_error() {
         let lines =
             out("buffer<float, 2> b;\nb.push(1)\nb.push(0.5)\nprintln << b << \" \" << b.size()");
-        assert_eq!(lines, vec!["[1, 0.5] 2"]);
+        assert_eq!(lines, vec!["[1, 0.5] 2\n"]);
         let e = err("buffer<float, 1> b;\nb.push(1)\nb.push(2)");
         assert!(e.message.contains("buffer is full (1 elements)"));
         assert!(e.location.is_some());
@@ -344,7 +344,7 @@ mod tests {
         let lines = out(
             "vector<int> v;\nv.push(1)\nv.push(2)\nprintln << v.size() << \" \" << v.capacity()",
         );
-        assert_eq!(lines, vec!["2 2"]);
+        assert_eq!(lines, vec!["2 2\n"]);
         assert!(
             err("vector<int> v;\nv.push(\"x\")")
                 .message
@@ -392,7 +392,7 @@ mod tests {
             "vector<double> xs = {1, 0.5};\nring_buffer<int, 2> rb = {1, 2, 3};\n",
             "println << xs[0] << \" \" << xs.size() << \" \" << rb"
         ));
-        assert_eq!(lines, vec!["1 2 [2, 3]"]);
+        assert_eq!(lines, vec!["1 2 [2, 3]\n"]);
         assert!(
             err("vector<int> xs = {1, \"a\"};")
                 .message
@@ -419,7 +419,7 @@ mod tests {
         );
         let lines =
             out("llint l = 2147483647;\nl++;\nfloat f = 0;\nf += 0.1;\nprintln << l << \" \" << f");
-        assert_eq!(lines, vec!["2147483648 0.10000000149011612"]);
+        assert_eq!(lines, vec!["2147483648 0.10000000149011612\n"]);
         assert!(
             err("const int c = 1;\nc += 1;")
                 .message
@@ -435,7 +435,7 @@ mod tests {
     #[test]
     fn element_writes_are_checked() {
         let lines = out("vector<float> xs = {0, 0};\nxs[1] = 0.1;\nprintln << xs[1]");
-        assert_eq!(lines, vec!["0.10000000149011612"]);
+        assert_eq!(lines, vec!["0.10000000149011612\n"]);
         assert!(
             err("vector<int> xs = {0};\nxs[0] = \"a\";")
                 .message
@@ -452,7 +452,7 @@ mod tests {
                 .contains("undefined variable 'nope'")
         );
         let lines = out("vector<double> xs = 4;\nxs = \"untyped\";\nprintln << xs");
-        assert_eq!(lines, vec!["untyped"]);
+        assert_eq!(lines, vec!["untyped\n"]);
         assert!(
             err("const vector<int> v = {};\nv.push(1)")
                 .message

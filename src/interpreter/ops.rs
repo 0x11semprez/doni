@@ -583,27 +583,27 @@ mod tests {
     }
 
     fn print(expr: &str) -> String {
-        run(&format!("println << {expr};")).unwrap().join("\n")
+        run(&format!("println << {expr};")).unwrap().concat()
     }
 
     #[test]
     fn evaluates_expressions() {
-        assert_eq!(print("1 + 2 * 3"), "7");
-        assert_eq!(print("(1 + 2) * 3"), "9");
-        assert_eq!(print("10 - 4 - 3"), "3");
-        assert_eq!(print("7 / 2 + 7 % 2"), "4");
-        assert_eq!(print("1 + 0.5"), "1.5");
-        assert_eq!(print("-2 * -3"), "6");
-        assert_eq!(print("3 > 2 && !(1 == 2) || 0"), "true");
-        assert_eq!(print("\"abc\" < \"abd\""), "true");
-        assert_eq!(print("\"dj\" + \"set\""), "djset");
-        assert_eq!(print("{1, 2, 3}[1] + {0.5, -0.25}[1]"), "1.75");
+        assert_eq!(print("1 + 2 * 3"), "7\n");
+        assert_eq!(print("(1 + 2) * 3"), "9\n");
+        assert_eq!(print("10 - 4 - 3"), "3\n");
+        assert_eq!(print("7 / 2 + 7 % 2"), "4\n");
+        assert_eq!(print("1 + 0.5"), "1.5\n");
+        assert_eq!(print("-2 * -3"), "6\n");
+        assert_eq!(print("3 > 2 && !(1 == 2) || 0"), "true\n");
+        assert_eq!(print("\"abc\" < \"abd\""), "true\n");
+        assert_eq!(print("\"dj\" + \"set\""), "djset\n");
+        assert_eq!(print("{1, 2, 3}[1] + {0.5, -0.25}[1]"), "1.75\n");
     }
 
     #[test]
     fn logic_short_circuits() {
-        assert_eq!(print("0 && missing"), "false");
-        assert_eq!(print("1 || missing"), "true");
+        assert_eq!(print("0 && missing"), "false\n");
+        assert_eq!(print("1 || missing"), "true\n");
         assert!(run("println << 1 && missing;").is_err());
     }
 
@@ -615,7 +615,7 @@ mod tests {
              xs[2.0]++;\n\
              println << xs[0] << \" \" << xs[1] << \" \" << xs[2];")
         .unwrap();
-        assert_eq!(out, ["5", "5 12 4"]);
+        assert_eq!(out, ["5\n", "5 12 4\n"]);
     }
 
     #[test]
@@ -626,7 +626,7 @@ mod tests {
              println << i[0]--;\n\
              println << i[0];")
         .unwrap();
-        assert_eq!(out, ["0", "1", "1", "0"]);
+        assert_eq!(out, ["0\n", "1\n", "1\n", "0\n"]);
     }
 
     #[test]
@@ -640,7 +640,7 @@ mod tests {
              println << xs++;\n\
              println << xs;")
         .unwrap();
-        assert_eq!(out, ["2", "2", "3"]);
+        assert_eq!(out, ["2\n", "2\n", "3\n"]);
     }
 
     #[test]

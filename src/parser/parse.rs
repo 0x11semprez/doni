@@ -248,10 +248,6 @@ impl Parser {
         let mut parts = Vec::new();
         while self.check(&TokenKind::ShiftLeft) {
             self.advance();
-            if self.check(&TokenKind::Endl) {
-                self.advance();
-                break;
-            }
             parts.push(self.parse_expr()?);
         }
 
@@ -714,8 +710,7 @@ impl Parser {
             | TokenKind::Load
             | TokenKind::Init
             | TokenKind::Music
-            | TokenKind::Meta
-            | TokenKind::Endl => Ok(self.advance().lexeme.clone()),
+            | TokenKind::Meta => Ok(self.advance().lexeme.clone()),
             _ => self.expect_identifier(),
         }
     }
@@ -939,7 +934,7 @@ mod tests {
 
     #[test]
     fn println_statement() {
-        let program = parse_source("meta { println << \"hello\" << endl; }").unwrap();
+        let program = parse_source("meta { println << \"hello\"; }").unwrap();
         let stmts = &program.meta.unwrap().statements;
         match &stmts[0] {
             Statement::PrintLn(p) => {
@@ -952,8 +947,7 @@ mod tests {
 
     #[test]
     fn println_with_method_call() {
-        let program =
-            parse_source("meta { println << \"bpm: \" << drums.bpm() << endl; }").unwrap();
+        let program = parse_source("meta { println << \"bpm: \" << drums.bpm(); }").unwrap();
         let stmts = &program.meta.unwrap().statements;
         match &stmts[0] {
             Statement::PrintLn(p) => {
@@ -1033,7 +1027,7 @@ constructor {
 }
 
 meta {
-    println << "hi" << endl;
+    println << "hi";
 }
 
 realtime {
@@ -1197,7 +1191,7 @@ realtime {
 
     #[test]
     fn member_access_property() {
-        let program = parse_source("meta { println << drums.name << endl; }").unwrap();
+        let program = parse_source("meta { println << drums.name; }").unwrap();
         let stmts = &program.meta.unwrap().statements;
         match &stmts[0] {
             Statement::PrintLn(p) => {
@@ -1209,7 +1203,7 @@ realtime {
 
     #[test]
     fn member_access_chain_property() {
-        let program = parse_source("meta { println << drums.info.name << endl; }").unwrap();
+        let program = parse_source("meta { println << drums.info.name; }").unwrap();
         let stmts = &program.meta.unwrap().statements;
         match &stmts[0] {
             Statement::PrintLn(p) => match &p.parts[0] {
@@ -1501,16 +1495,6 @@ realtime {
     }
 
     #[test]
-    fn keyword_as_member_endl() {
-        let program = parse_source("realtime { drums.endl; }").unwrap();
-        let stmts = &program.realtime.unwrap().statements;
-        match &stmts[0] {
-            Statement::ExprStmt(Expr::MemberAccess(a)) => assert_eq!(a.member, "endl"),
-            _ => panic!("expected MemberAccess"),
-        }
-    }
-
-    #[test]
     fn use_std_path() {
         // 'std' keyword used as first segment of use path
         let program = parse_source("use std::audio").unwrap();
@@ -1557,7 +1541,7 @@ constructor () -> init {
 }
 
 meta () -> meta {
-    println << drums.name << endl;
+    println << drums.name;
 }
 
 realtime () -> music {

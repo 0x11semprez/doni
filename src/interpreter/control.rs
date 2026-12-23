@@ -242,20 +242,20 @@ mod tests {
 
     #[test]
     fn if_branches() {
-        assert_eq!(out("if (1) { println << \"a\"; }"), ["a"]);
+        assert_eq!(out("if (1) { println << \"a\"; }"), ["a\n"]);
         assert_eq!(out("if (0) { println << \"a\"; }"), Vec::<String>::new());
         assert_eq!(
             out("if (0.0) { println << \"a\"; } e { println << \"b\"; }"),
-            ["b"]
+            ["b\n"]
         );
         let chain = |a: &str, b: &str| {
             out(&format!(
                 "if ({a}) {{ println << \"if\"; }} el ({b}) {{ println << \"el\"; }} e {{ println << \"e\"; }}"
             ))
         };
-        assert_eq!(chain("1", "1"), ["if"]);
-        assert_eq!(chain("0", "2.5"), ["el"]);
-        assert_eq!(chain("0", "0"), ["e"]);
+        assert_eq!(chain("1", "1"), ["if\n"]);
+        assert_eq!(chain("0", "2.5"), ["el\n"]);
+        assert_eq!(chain("0", "0"), ["e\n"]);
     }
 
     /// Run `body` in `meta` after loading a 3-sample WAV as `s`.
@@ -286,7 +286,7 @@ mod tests {
             for (const auto& x : xs) { if (x) { println << \"loud\"; } e { println << \"quiet\"; } }";
         assert_eq!(
             out_with_sound(body),
-            ["has samples", "3", "quiet", "loud", "quiet"]
+            ["has samples\n", "3\n", "quiet\n", "loud\n", "quiet\n"]
         );
     }
 
@@ -297,22 +297,22 @@ mod tests {
             }";
         let lines = out_with_sound(body);
         assert_eq!(lines.len(), 9);
-        assert_eq!(lines[0], "00");
-        assert_eq!(lines[5], "12");
-        assert_eq!(lines[8], "22");
+        assert_eq!(lines[0], "00\n");
+        assert_eq!(lines[5], "12\n");
+        assert_eq!(lines[8], "22\n");
     }
 
     #[test]
     fn index_of_shadowed_binding_is_innermost() {
         let body = "for (const auto& x : xs) { switch (x.index()) { case 1:
                 for (const auto& x : xs) { println << x.index(); } } }";
-        assert_eq!(out_with_sound(body), ["0", "1", "2"]);
+        assert_eq!(out_with_sound(body), ["0\n", "1\n", "2\n"]);
     }
 
     #[test]
     fn nested_if() {
         let body = "if (1) { if (0) { println << \"x\"; } e { println << \"inner\"; } }";
-        assert_eq!(out(body), ["inner"]);
+        assert_eq!(out(body), ["inner\n"]);
     }
 
     #[test]
@@ -348,12 +348,12 @@ mod tests {
                 }}"
             ))
         };
-        assert_eq!(sw("8"), ["short"]);
-        assert_eq!(sw("4"), ["short"]);
-        assert_eq!(sw("16"), ["long"]);
-        assert_eq!(sw("\"x\""), ["string"]);
-        assert_eq!(sw("3"), ["free"]);
-        assert_eq!(sw("16.0"), ["long"]);
+        assert_eq!(sw("8"), ["short\n"]);
+        assert_eq!(sw("4"), ["short\n"]);
+        assert_eq!(sw("16"), ["long\n"]);
+        assert_eq!(sw("\"x\""), ["string\n"]);
+        assert_eq!(sw("3"), ["free\n"]);
+        assert_eq!(sw("16.0"), ["long\n"]);
     }
 
     #[test]
@@ -367,7 +367,7 @@ mod tests {
     #[test]
     fn switch_default_first_only_runs_without_match() {
         let body = "switch (2) { default: println << \"d\"; case 2: println << \"two\"; }";
-        assert_eq!(out(body), ["two"]);
+        assert_eq!(out(body), ["two\n"]);
     }
 
     #[test]
@@ -395,14 +395,14 @@ mod tests {
     fn while_many_iterations_with_body_changing_condition() {
         assert_eq!(
             out("int n = 3; while (n > 0) { println << n; n--; }"),
-            ["3", "2", "1"]
+            ["3\n", "2\n", "1\n"]
         );
     }
 
     #[test]
     fn while_body_error_stops_loop_and_pops_scope() {
         let (lines, msg) = fail("while (1) { println << \"once\"; nope; }");
-        assert_eq!(lines, ["once"]);
+        assert_eq!(lines, ["once\n"]);
         assert!(msg.contains("undefined variable"));
     }
 
@@ -420,11 +420,11 @@ mod tests {
     fn c_for_without_step_counts_up() {
         assert_eq!(
             out("for (int i = 0; i < 3;) { println << i; }"),
-            ["0", "1", "2"]
+            ["0\n", "1\n", "2\n"]
         );
         assert_eq!(
             out("for (double x = 0.5; x < 2;) { println << x; }"),
-            ["0.5", "1.5"]
+            ["0.5\n", "1.5\n"]
         );
     }
 
@@ -432,15 +432,15 @@ mod tests {
     fn c_for_with_step_and_empty_body() {
         assert_eq!(
             out("for (int i = 0; i < 6; i += 2) { println << i; }"),
-            ["0", "2", "4"]
+            ["0\n", "2\n", "4\n"]
         );
         assert_eq!(
             out("int n = 0; for (int i = 0; i < 4; i++) { } println << n;"),
-            ["0"]
+            ["0\n"]
         );
         assert_eq!(
             out("int n = 0; for (; n < 2; n++) { println << n; }"),
-            ["0", "1"]
+            ["0\n", "1\n"]
         );
     }
 
@@ -450,14 +450,14 @@ mod tests {
         assert!(msg.contains("int"), "{msg}");
         // `int` is 32 bits: the implicit step overflows past its maximum.
         let (lines, msg) = fail("for (int i = 2147483646; 1;) { println << i; }");
-        assert_eq!(lines, ["2147483646", "2147483647"]);
+        assert_eq!(lines, ["2147483646\n", "2147483647\n"]);
         assert!(msg.contains("overflow"), "{msg}");
     }
 
     #[test]
     fn c_for_without_init_or_condition() {
         let (lines, msg) = fail("for (;;) { println << \"x\"; nope; }");
-        assert_eq!(lines, ["x"]);
+        assert_eq!(lines, ["x\n"]);
         assert!(msg.contains("nope"));
     }
 
@@ -470,14 +470,14 @@ mod tests {
         let (_, msg) = fail("for (int i = 0; \"s\";) { }");
         assert!(msg.contains("condition must be"));
         let (lines, msg) = fail("for (int i = 0; 1; nope) { println << i; }");
-        assert_eq!(lines, ["0"]);
+        assert_eq!(lines, ["0\n"]);
         assert!(msg.contains("undefined variable 'nope'"));
     }
 
     #[test]
     fn c_for_statement_init_has_no_implicit_step() {
         let (lines, msg) = fail("for (vector<int> v = 7; 1;) { println << v; v.size(); }");
-        assert_eq!(lines, ["7"]);
+        assert_eq!(lines, ["7\n"]);
         assert!(msg.contains("size() needs a vector"));
     }
 
@@ -485,7 +485,7 @@ mod tests {
     fn c_for_without_step_or_counter_relies_on_body() {
         assert_eq!(
             out("int n = 0; for (; n < 2;) { println << n; n++; }"),
-            ["0", "1"]
+            ["0\n", "1\n"]
         );
     }
 
@@ -498,7 +498,7 @@ mod tests {
     #[test]
     fn nested_c_for() {
         let body = "for (int i = 0; i < 2;) { for (int j = 0; j < 2;) { println << i << j; } }";
-        assert_eq!(out(body), ["00", "01", "10", "11"]);
+        assert_eq!(out(body), ["00\n", "01\n", "10\n", "11\n"]);
     }
 
     #[test]
