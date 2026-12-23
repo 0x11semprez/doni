@@ -22,7 +22,6 @@ const KEYWORDS: &[&str] = &[
     "play",
     "load",
     "cout",
-    "endl",
     "init",
     "music",
     "mut",

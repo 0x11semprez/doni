@@ -257,8 +257,8 @@ mod tests {
 
     #[test]
     fn normalizes_spacing() {
-        let input = "meta {\n  println<<\"bpm: \"  <<  x.bpm( )<<endl ;\n}\n";
-        let expected = "meta {\n    println << \"bpm: \" << x.bpm() << endl;\n}\n";
+        let input = "meta {\n  println<<\"bpm: \"  <<  x.bpm( ) ;\n}\n";
+        let expected = "meta {\n    println << \"bpm: \" << x.bpm();\n}\n";
         assert_eq!(fmt(input), expected);
     }
 

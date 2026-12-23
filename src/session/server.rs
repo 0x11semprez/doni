@@ -318,7 +318,7 @@ mod tests {
             rpc(
                 1,
                 "doni/eval",
-                &serde_json::json!({"source": "meta { println << 42 << endl; }"})
+                &serde_json::json!({"source": "meta { println << 42; }"})
             ),
             rpc_no_params(2, "doni/shutdown"),
         );
@@ -327,7 +327,7 @@ mod tests {
         assert_eq!(responses.len(), 2);
         let result = responses[0].result.as_ref().unwrap();
         assert_eq!(result["status"], "ok");
-        assert_eq!(result["output"][0], "42");
+        assert_eq!(result["output"][0], "42\n");
     }
 
     #[test]
@@ -462,20 +462,20 @@ mod tests {
             rpc(
                 1,
                 "doni/eval",
-                &serde_json::json!({"source": "meta { println << 1 << endl; }"})
+                &serde_json::json!({"source": "meta { println << 1; }"})
             ),
             rpc(
                 2,
                 "doni/eval",
-                &serde_json::json!({"source": "meta { println << 2 << endl; }"})
+                &serde_json::json!({"source": "meta { println << 2; }"})
             ),
             rpc_no_params(3, "doni/shutdown"),
         );
         let raw = run_session(&input);
         let responses = parse_responses(&raw);
         assert_eq!(responses.len(), 3);
-        assert_eq!(responses[0].result.as_ref().unwrap()["output"][0], "1");
-        assert_eq!(responses[1].result.as_ref().unwrap()["output"][0], "2");
+        assert_eq!(responses[0].result.as_ref().unwrap()["output"][0], "1\n");
+        assert_eq!(responses[1].result.as_ref().unwrap()["output"][0], "2\n");
     }
 
     #[test]
@@ -485,7 +485,7 @@ mod tests {
             rpc(
                 1,
                 "doni/eval",
-                &serde_json::json!({"source": "meta { println << \"ok\" << endl; }"})
+                &serde_json::json!({"source": "meta { println << \"ok\"; }"})
             ),
             rpc(
                 2,

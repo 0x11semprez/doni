@@ -734,7 +734,10 @@ impl<S: CommandSink> Interpreter<S> {
             let value = self.eval_expr(part)?;
             parts.push(format!("{value}"));
         }
-        let line = parts.join("");
+        let mut line = parts.join("");
+        if println.keyword == "println" {
+            line.push('\n');
+        }
         self.output.lines.push(line);
         Ok(Value::Void)
     }
@@ -932,20 +935,20 @@ mod tests {
 
     #[test]
     fn int_literal() {
-        let (_, _, output) = run_source("meta { println << 42 << endl; }").unwrap();
-        assert_eq!(output.lines[0], "42");
+        let (_, _, output) = run_source("meta { println << 42; }").unwrap();
+        assert_eq!(output.lines[0], "42\n");
     }
 
     #[test]
     fn float_literal() {
-        let (_, _, output) = run_source("meta { println << 3.14 << endl; }").unwrap();
+        let (_, _, output) = run_source("meta { println << 3.14; }").unwrap();
         assert!(output.lines[0].starts_with("3.14"));
     }
 
     #[test]
     fn string_literal() {
-        let (_, _, output) = run_source("meta { println << \"hello\" << endl; }").unwrap();
-        assert_eq!(output.lines[0], "hello");
+        let (_, _, output) = run_source("meta { println << \"hello\"; }").unwrap();
+        assert_eq!(output.lines[0], "hello\n");
     }
 
     // --- Variable declarations ---
@@ -971,27 +974,24 @@ mod tests {
 
     #[test]
     fn println_multiple_parts() {
-        let (_, _, output) =
-            run_source("meta { println << \"a\" << \"b\" << \"c\" << endl; }").unwrap();
-        assert_eq!(output.lines[0], "abc");
+        let (_, _, output) = run_source("meta { println << \"a\" << \"b\" << \"c\"; }").unwrap();
+        assert_eq!(output.lines[0], "abc\n");
     }
 
     #[test]
     fn println_no_parts() {
         let (_, _, output) = run_source("meta { println; }").unwrap();
-        assert_eq!(output.lines[0], "");
+        assert_eq!(output.lines[0], "\n");
     }
 
     // --- Return ---
 
     #[test]
     fn return_statement_stops_block() {
-        let (_, _, output) = run_source(
-            "meta { println << \"before\" << endl; return; println << \"after\" << endl; }",
-        )
-        .unwrap();
+        let (_, _, output) =
+            run_source("meta { println << \"before\"; return; println << \"after\"; }").unwrap();
         assert_eq!(output.lines.len(), 1);
-        assert_eq!(output.lines[0], "before");
+        assert_eq!(output.lines[0], "before\n");
     }
 
     // --- Unknown function ---
@@ -1008,7 +1008,7 @@ mod tests {
     #[test]
     fn unknown_method_errors() {
         // On a string literal (via println expression context)
-        let result = run_source("meta { println << \"x\".nope() << endl; }");
+        let result = run_source("meta { println << \"x\".nope(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("unknown method"));
     }
@@ -1026,7 +1026,7 @@ mod tests {
 
     #[test]
     fn member_access_on_non_object_errors() {
-        let result = run_source("meta { println << 42.nope << endl; }");
+        let result = run_source("meta { println << 42.nope; }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("cannot access member"));
     }
@@ -1036,8 +1036,8 @@ mod tests {
     #[test]
     fn error_propagate_on_literal() {
         // ?? on a good value is identity
-        let (_, _, output) = run_source("meta { println << 42?? << endl; }").unwrap();
-        assert_eq!(output.lines[0], "42");
+        let (_, _, output) = run_source("meta { println << 42??; }").unwrap();
+        assert_eq!(output.lines[0], "42\n");
     }
 
     // --- resolve_use edge cases ---
@@ -1118,10 +1118,10 @@ mod tests {
 
     #[test]
     fn clear_output_empties_lines() {
-        let (_, _, _) = run_source("meta { println << \"hello\" << endl; }").unwrap();
+        let (_, _, _) = run_source("meta { println << \"hello\"; }").unwrap();
         let mut interp = Interpreter::new(VecSink::default());
         let program = Parser::new(
-            Lexer::new("meta { println << \"hi\" << endl; }")
+            Lexer::new("meta { println << \"hi\"; }")
                 .tokenize()
                 .unwrap(),
         )
@@ -1155,7 +1155,7 @@ mod tests {
             use std::io
             constructor {}
             meta {
-                println << \"hello\" << endl;
+                println << \"hello\";
             }
             realtime {}
         ";
@@ -1166,16 +1166,15 @@ mod tests {
     #[test]
     fn method_expect_is_identity() {
         // .expect("msg") on a non-error value returns the value
-        let (_, _, output) =
-            run_source("meta { println << \"ok\".expect(\"fail\") << endl; }").unwrap();
-        assert_eq!(output.lines[0], "ok");
+        let (_, _, output) = run_source("meta { println << \"ok\".expect(\"fail\"); }").unwrap();
+        assert_eq!(output.lines[0], "ok\n");
     }
 
     // --- For loop errors ---
 
     #[test]
     fn for_loop_on_non_iterable_errors() {
-        let result = run_source("meta { for (item : 42) { println << item << endl; } }");
+        let result = run_source("meta { for (item : 42) { println << item; } }");
         // 42 is not iterable
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("iterable"));
@@ -1185,14 +1184,14 @@ mod tests {
 
     #[test]
     fn gain_on_non_sound_errors() {
-        let result = run_source("constructor { println << \"x\".gain(1.0) << endl; }");
+        let result = run_source("constructor { println << \"x\".gain(1.0); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn reverb_no_args_errors() {
-        let result = run_source("constructor { println << \"x\".reverb() << endl; }");
+        let result = run_source("constructor { println << \"x\".reverb(); }");
         assert!(result.is_err());
         assert!(
             result
@@ -1204,7 +1203,7 @@ mod tests {
 
     #[test]
     fn delay_no_args_errors() {
-        let result = run_source("constructor { println << \"x\".delay() << endl; }");
+        let result = run_source("constructor { println << \"x\".delay(); }");
         assert!(result.is_err());
         assert!(
             result
@@ -1288,63 +1287,63 @@ mod tests {
 
     #[test]
     fn bpm_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".bpm() << endl; }");
+        let result = run_source("meta { println << \"x\".bpm(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn key_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".key() << endl; }");
+        let result = run_source("meta { println << \"x\".key(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn duration_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".duration() << endl; }");
+        let result = run_source("meta { println << \"x\".duration(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn sample_rate_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".sampleRate() << endl; }");
+        let result = run_source("meta { println << \"x\".sampleRate(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn channels_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".channels() << endl; }");
+        let result = run_source("meta { println << \"x\".channels(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn num_samples_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".numSamples() << endl; }");
+        let result = run_source("meta { println << \"x\".numSamples(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn array_samples_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".arraySamples() << endl; }");
+        let result = run_source("meta { println << \"x\".arraySamples(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn peak_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".peak() << endl; }");
+        let result = run_source("meta { println << \"x\".peak(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn rms_on_non_sound_errors() {
-        let result = run_source("meta { println << \"x\".rms() << endl; }");
+        let result = run_source("meta { println << \"x\".rms(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
@@ -1353,14 +1352,14 @@ mod tests {
 
     #[test]
     fn play_method_on_non_sound_errors() {
-        let result = run_source("constructor { println << \"x\".play() << endl; }");
+        let result = run_source("constructor { println << \"x\".play(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn stop_method_on_non_sound_errors() {
-        let result = run_source("constructor { println << \"x\".stop() << endl; }");
+        let result = run_source("constructor { println << \"x\".stop(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
@@ -1380,7 +1379,7 @@ mod tests {
     fn set_member_access_bad_property_errors() {
         // We can't easily create a Set in Doni syntax directly yet,
         // so this tests the internal path.
-        let result = run_source("meta { println << \"x\".nope << endl; }");
+        let result = run_source("meta { println << \"x\".nope; }");
         assert!(result.is_err());
     }
 
@@ -1389,16 +1388,15 @@ mod tests {
     #[test]
     fn generic_var_decl_accepts_any_value() {
         // vector<double> should accept any value
-        let (_, _, output) =
-            run_source("meta { vector<double> x = 42; println << x << endl; }").unwrap();
-        assert_eq!(output.lines[0], "42");
+        let (_, _, output) = run_source("meta { vector<double> x = 42; println << x; }").unwrap();
+        assert_eq!(output.lines[0], "42\n");
     }
 
     // --- Gain/volume with non-numeric arg ---
 
     #[test]
     fn gain_non_numeric_arg_errors() {
-        let result = run_source("meta { println << \"x\".gain(\"loud\") << endl; }");
+        let result = run_source("meta { println << \"x\".gain(\"loud\"); }");
         assert!(result.is_err());
     }
 
@@ -1406,14 +1404,14 @@ mod tests {
 
     #[test]
     fn reverb_on_non_sound_errors() {
-        let result = run_source("constructor { println << \"x\".reverb(0.5) << endl; }");
+        let result = run_source("constructor { println << \"x\".reverb(0.5); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
 
     #[test]
     fn delay_on_non_sound_errors() {
-        let result = run_source("constructor { println << \"x\".delay(0.5) << endl; }");
+        let result = run_source("constructor { println << \"x\".delay(0.5); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
     }
@@ -1520,7 +1518,7 @@ mod tests {
     #[test]
     fn empty_sample_has_zero_bpm() {
         let (_, output) = run_with_sound(0, "println << s.bpm()").unwrap();
-        assert_eq!(output.lines, ["0"]);
+        assert_eq!(output.lines, ["0\n"]);
     }
 
     #[test]
@@ -1593,7 +1591,7 @@ mod tests {
     #[test]
     fn stdlib_function_call() {
         let (_, _, output) = run_source("meta {\n    println << abs(2.5)\n}").unwrap();
-        assert_eq!(output.lines, ["2.5"]);
+        assert_eq!(output.lines, ["2.5\n"]);
     }
 
     #[test]

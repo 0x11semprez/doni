@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn println_stops_at_shift_left() {
-        let stmts = parse_meta("println << 1 + 2 << a < b << endl;").unwrap();
+        let stmts = parse_meta("println << 1 + 2 << a < b;").unwrap();
         let Statement::PrintLn(p) = &stmts[0] else {
             panic!("expected println")
         };

@@ -4,10 +4,10 @@ use std::io
 constructor {
     vector<double> bpm = 120;
     vector<double> gain_level = 0.8;
-    println << "bpm: " << bpm << endl;
-    println << "gain: " << gain_level << endl;
+    println << "bpm: " << bpm;
+    println << "gain: " << gain_level;
 }
 
 meta {
-    println << "analysis complete" << endl;
+    println << "analysis complete";
 }

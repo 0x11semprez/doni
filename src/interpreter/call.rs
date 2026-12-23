@@ -364,19 +364,19 @@ mod tests {
     fn top_level_runs_before_constructor_in_order() {
         let out =
             lines("constructor { println << \"ctor\"; }\nprintln << \"one\";\nprintln << \"two\";");
-        assert_eq!(out, ["one", "two", "ctor"]);
+        assert_eq!(out, ["one\n", "two\n", "ctor\n"]);
     }
 
     #[test]
     fn call_before_declaration() {
         let out = lines("greet(\"dj\");\nvoid greet(string who) { println << \"hi \" << who; }");
-        assert_eq!(out, ["hi dj"]);
+        assert_eq!(out, ["hi dj\n"]);
     }
 
     #[test]
     fn call_from_a_block() {
         let out = lines("int pick(int a, int b) { return b; }\nmeta { println << pick(1, 2); }");
-        assert_eq!(out, ["2"]);
+        assert_eq!(out, ["2\n"]);
     }
 
     #[test]
@@ -401,7 +401,7 @@ mod tests {
         let out = lines(
             "int inner(int n) { return n; }\nint outer(int n) { return inner(n); }\nprintln << outer(7);",
         );
-        assert_eq!(out, ["7"]);
+        assert_eq!(out, ["7\n"]);
     }
 
     #[test]
@@ -436,7 +436,7 @@ mod tests {
     #[test]
     fn function_sees_globals_not_caller_locals() {
         let out = lines("void show() { println << g; }\nvector<int> g = 5;\nshow();");
-        assert_eq!(out, ["5"]);
+        assert_eq!(out, ["5\n"]);
         let err = error("void g() { println << a; }\nvoid f(int a) { g(); }\nf(1);");
         assert!(err.message.contains("undefined variable 'a'"));
     }
@@ -444,7 +444,7 @@ mod tests {
     #[test]
     fn nodiscard_used_and_ignored() {
         let out = lines("nodiscard int one() { return 1; }\nprintln << one();");
-        assert_eq!(out, ["1"]);
+        assert_eq!(out, ["1\n"]);
         let err = error("nodiscard int one() { return 1; }\none();");
         assert!(err.message.contains("nodiscard function 'one' is ignored"));
     }
@@ -452,7 +452,7 @@ mod tests {
     #[test]
     fn ignoring_plain_function_result_is_fine() {
         let out = lines("int one() { return 1; }\none();\nprintln << \"ok\";");
-        assert_eq!(out, ["ok"]);
+        assert_eq!(out, ["ok\n"]);
     }
 
     #[test]
@@ -464,7 +464,7 @@ mod tests {
         );
         assert!(err.message.contains("unknown function 'missing'"));
         let out = lines("void f() noexcept { println << \"fine\"; }\nf();");
-        assert_eq!(out, ["fine"]);
+        assert_eq!(out, ["fine\n"]);
     }
 
     #[test]
@@ -481,7 +481,7 @@ mod tests {
                 .contains("void function 'f' cannot return a value")
         );
         let out = lines("void f() { return; println << \"no\"; }\nf();\nprintln << \"yes\";");
-        assert_eq!(out, ["yes"]);
+        assert_eq!(out, ["yes\n"]);
     }
 
     #[test]
@@ -503,7 +503,7 @@ mod tests {
                 .contains("function 'f' must return int: cannot store String in int")
         );
         let out = lines("auto f() { return \"x\"; }\nprintln << f();");
-        assert_eq!(out, ["x"]);
+        assert_eq!(out, ["x\n"]);
     }
 
     #[test]
@@ -517,15 +517,15 @@ mod tests {
         let out = lines(
             "void f() { println << \"first\"; }\nf();\nvoid f() { println << \"second\"; }\nf();",
         );
-        assert_eq!(out, ["first", "second"]);
+        assert_eq!(out, ["first\n", "second\n"]);
         let out = lines("vector<int> x = 1;\nvector<int> x = 2;\nprintln << x;");
-        assert_eq!(out, ["2"]);
+        assert_eq!(out, ["2\n"]);
     }
 
     #[test]
     fn top_level_return_stops() {
         let (value, out) = run("println << 1;\nreturn 5;\nprintln << 2;").unwrap();
-        assert_eq!(out.lines, ["1"]);
+        assert_eq!(out.lines, ["1\n"]);
         assert!(matches!(value, Value::Int(5)));
         let (_, out) = run("return;\nprintln << 2;").unwrap();
         assert_eq!(out.lines, Vec::<String>::new());
@@ -553,17 +553,17 @@ mod tests {
     #[test]
     fn typed_params_convert_arguments() {
         let out = lines("double half(double x) { return x / 2; }\nprintln << half(3);");
-        assert_eq!(out, ["1.5"]);
+        assert_eq!(out, ["1.5\n"]);
         let out = lines("auto echo(auto x) { return x; }\nprintln << echo(\"hi\");");
-        assert_eq!(out, ["hi"]);
+        assert_eq!(out, ["hi\n"]);
         let err = error("void f(int a) { }\nf(3000000000);");
         assert!(err.message.contains("overflows int"));
         let err = error("int f(const int a) { a = 2; return a; }\nprintln << f(1);");
         assert!(err.message.contains("const"));
         let out = lines("void g() { }\nvoid f(void v) { println << v; }\nf(g());");
-        assert_eq!(out, ["void"]);
+        assert_eq!(out, ["void\n"]);
         let out = lines("float f(int a) { return a; }\nprintln << f(2);");
-        assert_eq!(out, ["2"]);
+        assert_eq!(out, ["2\n"]);
     }
 
     #[test]
@@ -571,13 +571,13 @@ mod tests {
         let out = lines(
             "void bump(int& n) { n = n + 1; }\nint x = 1;\nbump(x);\nbump(x);\nprintln << x;",
         );
-        assert_eq!(out, ["3"]);
+        assert_eq!(out, ["3\n"]);
         let out = lines(
             "int read(const auto& v) { return v.size(); }\nvector<int> xs = {1, 2, 3};\nprintln << read(xs);",
         );
-        assert_eq!(out, ["3"]);
+        assert_eq!(out, ["3\n"]);
         let out = lines("int twice(const int& n) { return n * 2; }\nprintln << twice(4);");
-        assert_eq!(out, ["8"]);
+        assert_eq!(out, ["8\n"]);
     }
 
     #[test]
@@ -612,22 +612,22 @@ mod tests {
              println << first(3);\n\
              println << first(20);",
         );
-        assert_eq!(out, ["3", "-1"]);
+        assert_eq!(out, ["3\n", "-1\n"]);
         let out = lines(
             "int count() { int n = 0; while (1) { n++; if (n > 4) { return n; } } return 0; }\n\
              println << count();",
         );
-        assert_eq!(out, ["5"]);
+        assert_eq!(out, ["5\n"]);
         let out = lines(
             "string name(int k) { switch (k) { case 1: return \"one\"; default: return \"many\"; } }\n\
              println << name(1) << name(2);",
         );
-        assert_eq!(out, ["onemany"]);
+        assert_eq!(out, ["onemany\n"]);
         let out = lines(
             "int pick(vector<int> xs) { for (const auto& x : xs) { if (x > 1) { return x; } } return 0; }\n\
              println << pick({1, 2, 3});",
         );
-        assert_eq!(out, ["2"]);
+        assert_eq!(out, ["2\n"]);
     }
 
     #[test]
@@ -635,7 +635,7 @@ mod tests {
         let out = lines(
             "constructor { if (1) { return; } println << \"no\"; }\nmeta { println << \"meta\"; }",
         );
-        assert_eq!(out, ["meta"]);
+        assert_eq!(out, ["meta\n"]);
     }
 
     #[test]
@@ -643,7 +643,7 @@ mod tests {
         let out = lines(
             "int fact(int n) { if (n <= 1) { return 1; } return n * fact(n - 1); }\nprintln << fact(5);",
         );
-        assert_eq!(out, ["120"]);
+        assert_eq!(out, ["120\n"]);
     }
 
     #[test]

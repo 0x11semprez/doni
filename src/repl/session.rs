@@ -226,7 +226,7 @@ impl<S: CommandSink> Repl<S> {
                 self.interpreter.clear_output();
 
                 for line in &printed {
-                    self.write_line(line)?;
+                    self.io.write_str(line)?;
                 }
 
                 let display = format!("{value}");
@@ -406,7 +406,7 @@ mod tests {
 
     #[test]
     fn println_output() {
-        let output = run_repl(vec!["println << \"hello world\" << endl;"]);
+        let output = run_repl(vec!["println << \"hello world\";"]);
         assert!(output.contains("hello world"));
     }
 
@@ -459,8 +459,8 @@ mod tests {
 
     #[test]
     fn history_records_input() {
-        let output = run_repl(vec!["println << \"hi\" << endl;", ".history"]);
-        assert!(output.contains("println << \"hi\" << endl;"));
+        let output = run_repl(vec!["println << \"hi\";", ".history"]);
+        assert!(output.contains("println << \"hi\";"));
     }
 
     #[test]
@@ -483,7 +483,7 @@ mod tests {
 
     #[test]
     fn empty_lines_skipped() {
-        let output = run_repl(vec!["", "", "println << \"ok\" << endl;"]);
+        let output = run_repl(vec!["", "", "println << \"ok\";"]);
         assert!(output.contains("ok"));
     }
 

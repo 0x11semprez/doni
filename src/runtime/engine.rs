@@ -304,21 +304,21 @@ mod tests {
     fn run_line_println() {
         let mut runtime = DoniRuntime::new().unwrap();
         let output = runtime
-            .run_line("meta { println << \"hello from runtime\" << endl; }")
+            .run_line("meta { println << \"hello from runtime\"; }")
             .unwrap();
         assert_eq!(output.lines.len(), 1);
-        assert_eq!(output.lines[0], "hello from runtime");
+        assert_eq!(output.lines[0], "hello from runtime\n");
     }
 
     #[test]
     fn run_line_multiple_statements() {
         let mut runtime = DoniRuntime::new().unwrap();
         let output = runtime
-            .run_line("meta { println << \"a\" << endl; println << \"b\" << endl; }")
+            .run_line("meta { println << \"a\"; println << \"b\"; }")
             .unwrap();
         assert_eq!(output.lines.len(), 2);
-        assert_eq!(output.lines[0], "a");
-        assert_eq!(output.lines[1], "b");
+        assert_eq!(output.lines[0], "a\n");
+        assert_eq!(output.lines[1], "b\n");
     }
 
     #[test]
@@ -348,25 +348,25 @@ mod tests {
     fn run_file_from_tempfile() {
         let dir = tempfile::tempdir().unwrap();
         let file_path = dir.path().join("test.doni");
-        std::fs::write(&file_path, "meta { println << \"from file\" << endl; }").unwrap();
+        std::fs::write(&file_path, "meta { println << \"from file\"; }").unwrap();
 
         let mut runtime = DoniRuntime::new().unwrap();
         let output = runtime.run_file(&file_path).unwrap();
         assert_eq!(output.lines.len(), 1);
-        assert_eq!(output.lines[0], "from file");
+        assert_eq!(output.lines[0], "from file\n");
     }
 
     #[test]
     fn run_file_async_basic() {
         let dir = tempfile::tempdir().unwrap();
         let file_path = dir.path().join("async_test.doni");
-        std::fs::write(&file_path, "meta { println << \"async output\" << endl; }").unwrap();
+        std::fs::write(&file_path, "meta { println << \"async output\"; }").unwrap();
 
         let mut runtime = DoniRuntime::new().unwrap();
         let rx = runtime.run_file_async(&file_path).unwrap();
         let result = rx.recv().unwrap().unwrap();
         assert_eq!(result.output.lines.len(), 1);
-        assert_eq!(result.output.lines[0], "async output");
+        assert_eq!(result.output.lines[0], "async output\n");
     }
 
     #[test]
@@ -459,9 +459,8 @@ mod tests {
     #[test]
     fn run_source_with_sink_success() {
         let sink = VecSink::default();
-        let result =
-            run_source_with_sink("meta { println << \"via sink\" << endl; }", sink, None).unwrap();
-        assert_eq!(result.output.lines[0], "via sink");
+        let result = run_source_with_sink("meta { println << \"via sink\"; }", sink, None).unwrap();
+        assert_eq!(result.output.lines[0], "via sink\n");
     }
 
     #[test]
@@ -485,11 +484,9 @@ mod tests {
     fn full_program_through_runtime() {
         let mut runtime = DoniRuntime::new().unwrap();
         let output = runtime
-            .run_line(
-                "use std::audio\nconstructor {}\nmeta { println << \"done\" << endl; }\nrealtime {}",
-            )
+            .run_line("use std::audio\nconstructor {}\nmeta { println << \"done\"; }\nrealtime {}")
             .unwrap();
-        assert_eq!(output.lines[0], "done");
+        assert_eq!(output.lines[0], "done\n");
     }
 
     #[test]

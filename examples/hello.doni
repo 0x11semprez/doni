@@ -8,11 +8,11 @@ constructor {
     vector<double> bars = 4;
     vector<double> beats_per_bar = 4;
     vector<double> total_beats = 16;
-    println << "doni session" << endl;
-    println << "bpm: " << bpm << endl;
-    println << "bars: " << bars << endl;
+    println << "doni session";
+    println << "bpm: " << bpm;
+    println << "bars: " << bars;
 }
 
 meta {
-    println << "ready to mix" << endl;
+    println << "ready to mix";
 }

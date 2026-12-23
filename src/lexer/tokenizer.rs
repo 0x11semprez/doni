@@ -433,7 +433,7 @@ mod tests {
 
     #[test]
     fn cout_statement() {
-        let kinds = token_kinds("cout << set1.1.bpm() << endl;");
+        let kinds = token_kinds("cout << set1.1.bpm();");
         assert_eq!(
             kinds,
             vec![
@@ -446,8 +446,6 @@ mod tests {
                 TokenKind::Identifier,
                 TokenKind::LeftParen,
                 TokenKind::RightParen,
-                TokenKind::ShiftLeft,
-                TokenKind::Endl,
                 TokenKind::Semicolon,
                 TokenKind::Eof,
             ]
@@ -685,7 +683,6 @@ mod tests {
             "play",
             "load",
             "cout",
-            "endl",
             "init",
             "music",
             "meta",

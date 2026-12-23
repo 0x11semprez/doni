@@ -1,3 +1,3 @@
 constructor {
-    println << "doni works" << endl;
+    println << "doni works";
 }

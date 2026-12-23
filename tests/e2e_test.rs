@@ -147,7 +147,7 @@ fn run_hello_example() {
 #[test]
 fn run_file_println() {
     let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    writeln!(tmp, "constructor {{ println << \"from file\" << endl; }}").unwrap();
+    writeln!(tmp, "constructor {{ println << \"from file\"; }}").unwrap();
     let path = tmp.path().to_str().unwrap();
 
     doni()
@@ -162,7 +162,7 @@ fn run_file_multiple_outputs() {
     let mut tmp = tempfile::NamedTempFile::new().unwrap();
     writeln!(
         tmp,
-        "constructor {{ println << \"line1\" << endl; println << \"line2\" << endl; }}"
+        "constructor {{ println << \"line1\"; println << \"line2\"; }}"
     )
     .unwrap();
     let path = tmp.path().to_str().unwrap();
@@ -180,7 +180,7 @@ fn run_file_with_variables() {
     let mut tmp = tempfile::NamedTempFile::new().unwrap();
     writeln!(
         tmp,
-        "constructor {{ vector<double> x = 99; println << \"val: \" << x << endl; }}"
+        "constructor {{ vector<double> x = 99; println << \"val: \" << x; }}"
     )
     .unwrap();
     let path = tmp.path().to_str().unwrap();
@@ -197,7 +197,7 @@ fn run_file_with_variables() {
 #[test]
 fn eval_simple_println() {
     doni()
-        .args(["-e", "constructor { println << \"hello\" << endl; }"])
+        .args(["-e", "constructor { println << \"hello\"; }"])
         .assert()
         .success()
         .stdout(predicate::str::contains("hello"));
@@ -215,7 +215,7 @@ fn eval_missing_code() {
 #[test]
 fn eval_integer_output() {
     doni()
-        .args(["-e", "constructor { println << 42 << endl; }"])
+        .args(["-e", "constructor { println << 42; }"])
         .assert()
         .success()
         .stdout(predicate::str::contains("42"));
@@ -224,7 +224,7 @@ fn eval_integer_output() {
 #[test]
 fn eval_float_output() {
     doni()
-        .args(["-e", "constructor { println << 3.14 << endl; }"])
+        .args(["-e", "constructor { println << 3.14; }"])
         .assert()
         .success()
         .stdout(predicate::str::contains("3.14"));
@@ -235,7 +235,7 @@ fn eval_string_concatenation() {
     doni()
         .args([
             "-e",
-            "constructor { println << \"hello\" << \" \" << \"world\" << endl; }",
+            "constructor { println << \"hello\" << \" \" << \"world\"; }",
         ])
         .assert()
         .success()
@@ -247,7 +247,7 @@ fn eval_with_use_statements() {
     doni()
         .args([
             "-e",
-            "use std::audio\nuse std::io\nconstructor { println << \"imports ok\" << endl; }",
+            "use std::audio\nuse std::io\nconstructor { println << \"imports ok\"; }",
         ])
         .assert()
         .success()
@@ -257,7 +257,7 @@ fn eval_with_use_statements() {
 #[test]
 fn eval_meta_block() {
     doni()
-        .args(["-e", "meta { println << \"from meta\" << endl; }"])
+        .args(["-e", "meta { println << \"from meta\"; }"])
         .assert()
         .success()
         .stdout(predicate::str::contains("from meta"));
@@ -268,7 +268,7 @@ fn eval_all_three_blocks() {
     doni()
         .args([
             "-e",
-            "constructor { println << \"c\" << endl; }\nmeta { println << \"m\" << endl; }\nrealtime { int x = 1; }",
+            "constructor { println << \"c\"; }\nmeta { println << \"m\"; }\nrealtime { int x = 1; }",
         ])
         .assert()
         .success()
@@ -871,7 +871,7 @@ fn session_eval_and_shutdown() {
         session_rpc(
             1,
             "doni/eval",
-            &serde_json::json!({"source": "meta { println << \"session works\" << endl; }"}),
+            &serde_json::json!({"source": "meta { println << \"session works\"; }"}),
         ),
         session_rpc_no_params(2, "doni/shutdown"),
     );
