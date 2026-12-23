@@ -218,11 +218,13 @@ fn check_expr(
                 check_expr(item, functions, visited, errors, call_chain);
             }
         }
+        Expr::IncDec(i) => {
+            check_expr(&i.target, functions, visited, errors, call_chain);
+        }
         Expr::StringLiteral(..)
         | Expr::IntLiteral(..)
         | Expr::FloatLiteral(..)
-        | Expr::Identifier(..)
-        | Expr::IncDec(_) => {}
+        | Expr::Identifier(..) => {}
     }
 }
 
@@ -530,6 +532,18 @@ mod tests {
     #[test]
     fn typed_decl_without_initializer_passes() {
         assert!(check("meta { int x; }").is_empty());
+    }
+
+    #[test]
+    fn incdec_target_checked() {
+        let errors = check("meta { arr[drums.play()]++; }");
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].message.contains("play()"));
+    }
+
+    #[test]
+    fn incdec_plain_identifier_ok() {
+        assert!(check("meta { int i = 0; i++; }").is_empty());
     }
 
     #[test]
