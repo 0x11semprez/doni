@@ -131,9 +131,9 @@ fn context_at(line_before_cursor: &str) -> Context<'_> {
     }
 }
 
-/// Completions at a 0-based `line`/`character` (UTF-16 column, treated as
-/// characters) of `source`. `base_dir` is the document's directory, used to
-/// complete file paths in `load("...")`.
+/// Completions at a 0-based `line`/`character` (UTF-16 code units) of
+/// `source`. `base_dir` is the document's directory, used to complete
+/// file paths in `load("...")`.
 pub fn complete(
     source: &str,
     line: u32,
@@ -142,10 +142,7 @@ pub fn complete(
     program: Option<&Program>,
 ) -> Vec<CompletionItem> {
     let text = source.lines().nth(line as usize).unwrap_or("");
-    let cut = text
-        .char_indices()
-        .nth(character as usize)
-        .map_or(text.len(), |(i, _)| i);
+    let cut = utf16_offset_to_byte(text, character);
     match context_at(&text[..cut]) {
         Context::LoadPath(typed) => path_completions(base_dir, typed),
         Context::Member => member_completions(),
@@ -343,7 +340,7 @@ pub fn find_variable_in_program<'a>(
 /// Extract the identifier name at a given 0-based line/column from the source text.
 pub fn identifier_at_position(source: &str, line: u32, character: u32) -> Option<String> {
     let target_line = source.lines().nth(line as usize)?;
-    let col = character as usize;
+    let col = utf16_offset_to_byte(target_line, character);
     if col >= target_line.len() {
         return None;
     }
@@ -373,6 +370,19 @@ pub fn identifier_at_position(source: &str, line: u32, character: u32) -> Option
 
 fn is_ident_char(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
+}
+
+/// Convert a 0-based UTF-16 code-unit offset into a byte offset within `line`.
+/// Returns `line.len()` when the offset lands past the end.
+fn utf16_offset_to_byte(line: &str, utf16_col: u32) -> usize {
+    let mut utf16_units = 0u32;
+    for (byte_idx, ch) in line.char_indices() {
+        if utf16_units >= utf16_col {
+            return byte_idx;
+        }
+        utf16_units += ch.len_utf16() as u32;
+    }
+    line.len()
 }
 
 #[cfg(test)]
@@ -585,6 +595,60 @@ mod tests {
         let items = complete("kick.", 0, 99, None, None);
         assert!(items.iter().any(|i| i.label == "rms"));
         assert_ne!(complete("", 5, 0, None, None).len(), 0);
+    }
+
+    #[test]
+    fn utf16_offset_to_byte_ascii() {
+        assert_eq!(utf16_offset_to_byte("hello", 0), 0);
+        assert_eq!(utf16_offset_to_byte("hello", 3), 3);
+        assert_eq!(utf16_offset_to_byte("hello", 99), 5);
+    }
+
+    #[test]
+    fn utf16_offset_to_byte_multibyte() {
+        // 'é' is U+00E9: 2 bytes in UTF-8, 1 UTF-16 code unit
+        let line = "éfoo";
+        assert_eq!(utf16_offset_to_byte(line, 0), 0);
+        assert_eq!(utf16_offset_to_byte(line, 1), 2); // past 'é'
+        assert_eq!(utf16_offset_to_byte(line, 2), 3); // past 'f'
+    }
+
+    #[test]
+    fn utf16_offset_to_byte_surrogate_pair() {
+        // U+1F3B5 (musical note): 4 bytes UTF-8, 2 UTF-16 code units
+        let line = "\u{1F3B5}foo";
+        assert_eq!(utf16_offset_to_byte(line, 0), 0);
+        assert_eq!(utf16_offset_to_byte(line, 2), 4); // past emoji
+        assert_eq!(utf16_offset_to_byte(line, 3), 5); // past 'f'
+    }
+
+    #[test]
+    fn identifier_at_position_after_multibyte() {
+        // 'é' = 1 UTF-16 unit, 2 UTF-8 bytes
+        let source = "é kick";
+        // UTF-16 offsets: é=0, ' '=1, k=2, i=3, c=4, k=5
+        assert_eq!(
+            identifier_at_position(source, 0, 2),
+            Some("kick".to_string())
+        );
+    }
+
+    #[test]
+    fn identifier_at_position_after_surrogate_pair() {
+        // U+1F3B5 = 2 UTF-16 units, 4 UTF-8 bytes
+        let source = "\u{1F3B5} kick";
+        // UTF-16 offsets: emoji=0..1, ' '=2, k=3
+        assert_eq!(
+            identifier_at_position(source, 0, 3),
+            Some("kick".to_string())
+        );
+    }
+
+    #[test]
+    fn complete_after_multibyte_prefix() {
+        // cursor right after 'é.' in UTF-16 = column 2
+        let items = complete("é.play", 0, 2, None, None);
+        assert!(items.iter().any(|i| i.label == "play"));
     }
 
     #[test]
