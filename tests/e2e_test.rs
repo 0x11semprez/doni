@@ -259,7 +259,7 @@ fn eval_braced_use_imports() {
     doni()
         .args([
             "-e",
-            "use std::thread::{ constructor, realtime, actual }\nconstructor { println << \"braced ok\" << endl; }",
+            "use std::thread::{ constructor, realtime, actual }\nconstructor { println << \"braced ok\"; }",
         ])
         .assert()
         .success()
