@@ -1,3 +1,11 @@
+//! Static analysis for the `realtime` block.
+//!
+//! Code inside `realtime {}` runs on the audio thread. The checker
+//! forbids anything that could block or allocate: file I/O, heap-growing
+//! containers (vectors), and string operations. Only fixed-size types
+//! (`int`, `float`, `buffer`, `ring_buffer`) are allowed so the audio callback
+//! stays lock-free and allocation-free.
+
 use crate::error::{DoniError, ErrorKind};
 use crate::parser::ast::{
     BlockKind, CForLoop, DeclType, Expr, FunctionDecl, IfStmt, Program, Statement, SwitchStmt,
@@ -5,8 +13,10 @@ use crate::parser::ast::{
 };
 use std::collections::{HashMap, HashSet};
 
+/// I/O functions that are forbidden in the realtime block.
 const IO_FUNCTIONS: &[&str] = &["load", "save", "info"];
 
+/// Walk the realtime block and return any violations found.
 pub fn check_realtime(program: &Program) -> Vec<DoniError> {
     let realtime = match &program.realtime {
         Some(block) if block.kind == BlockKind::Realtime => block,

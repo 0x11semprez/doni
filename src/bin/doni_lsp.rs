@@ -1,3 +1,8 @@
+//! Standalone binary for the Doni language server.
+//!
+//! Reads JSON-RPC messages from stdin, writes responses to stdout.
+//! Editors launch this process when a `.doni` file is opened.
+
 use doni::lsp::server::DoniLanguageServer;
 use tower_lsp::{LspService, Server};
 

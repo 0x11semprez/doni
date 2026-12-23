@@ -1,3 +1,8 @@
+//! Standard library functions available to every Doni program.
+//!
+//! Split into two namespaces: `math` (abs, sqrt, sin, cos, etc.) and
+//! `io` (load, save, info). The dispatcher tries math first, then I/O.
+
 pub mod io;
 pub mod math;
 

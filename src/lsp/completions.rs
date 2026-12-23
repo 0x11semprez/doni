@@ -1,3 +1,6 @@
+//! Autocompletion: keywords, stdlib functions, user variables, and
+//! sound file paths from the working directory.
+
 use std::path::{Path, PathBuf};
 
 use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind, InsertTextFormat};

@@ -1,3 +1,9 @@
+//! Runtime values for the Doni interpreter.
+//!
+//! Every variable binding and expression result is a [`Value`]. Values
+//! are cheaply cloneable: audio samples are `Arc`-shared so cloning a
+//! Sound does not duplicate the PCM data.
+
 use crate::sample::Sample;
 use std::collections::VecDeque;
 use std::fmt;

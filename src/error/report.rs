@@ -1,20 +1,33 @@
+//! Error reporting with rich diagnostics.
+//!
+//! Errors are displayed in a Rust-compiler-inspired format: a colored header
+//! with the error kind and message, a source location with a caret pointing
+//! at the problem, optional related spans, context notes, and fix suggestions.
+
 use colored::Colorize;
 use std::fmt;
 
+/// Where in the source code an error occurred.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceLocation {
     pub line: usize,
     pub column: usize,
+    /// File path, if known. `None` for REPL input.
     pub file: Option<String>,
+    /// The full text of the source line, used to show context in diagnostics.
     pub source_line: Option<String>,
 }
 
+/// A suggestion for how to fix an error, optionally with replacement text
+/// that the user (or editor) can apply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Suggestion {
     pub message: String,
+    /// If present, the exact text that would fix the error.
     pub replacement: Option<String>,
 }
 
+/// What category of error this is. Used for the diagnostic header label.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ErrorKind {
     Syntax,
@@ -78,17 +91,29 @@ pub struct RelatedSpan {
     pub label: String,
 }
 
+/// The main error type for all Doni operations.
+///
+/// Carries everything needed to produce a helpful diagnostic: the error
+/// category, a human-readable message, optional source location, fix
+/// suggestions, related source spans, and an optional structured error code.
 #[derive(Debug, Clone)]
 pub struct DoniError {
     pub kind: ErrorKind,
     pub message: String,
+    /// Where in the source the error occurred, if applicable.
     pub location: Option<SourceLocation>,
+    /// Suggestions for how to fix the error (shown as "help:" lines).
     pub suggestions: Vec<Suggestion>,
+    /// Extra context lines (shown as "note:" lines).
     pub context: Vec<String>,
+    /// Structured error code like E001, for IDE integration.
     pub code: Option<ErrorCode>,
+    /// Secondary source locations that relate to the primary error
+    /// (e.g. "first defined here" for a duplicate).
     pub related: Vec<RelatedSpan>,
-    /// Set when `??` passed this error on. A function call can catch it
-    /// and hand it to its caller; at the top level it stops the program.
+    /// Set when the `??` operator propagated this error up the call stack.
+    /// A function call can catch it and hand it to its caller; at the top
+    /// level it stops the program.
     pub propagated: bool,
 }
 

@@ -1,3 +1,8 @@
+//! REPL session: prompt, lex, parse, eval, print, repeat.
+//!
+//! I/O is behind a [`ReplIO`] trait so tests can inject fake
+//! stdin/stdout without touching the terminal.
+
 use crate::interpreter::{CommandSink, Interpreter};
 use crate::lexer::Lexer;
 use crate::parser::parse::Parser;

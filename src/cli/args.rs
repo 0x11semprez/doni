@@ -1,3 +1,8 @@
+//! CLI argument definitions and parser.
+//!
+//! Hand-rolled instead of using clap to keep the binary small and
+//! startup instant. The parser is a simple match on the first argument.
+
 use std::path::PathBuf;
 
 /// What the CLI should do after parsing arguments.

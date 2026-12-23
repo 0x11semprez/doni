@@ -1,8 +1,15 @@
+//! JSON-RPC 2.0 wire types for the editor session protocol.
+//!
+//! One newline-delimited JSON message per line. The editor sends
+//! [`Request`]s, Doni replies with [`Response`]s. Standard error codes
+//! follow the JSON-RPC spec.
+
 use std::io::{self, BufRead, Write};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// An incoming JSON-RPC request from the editor.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Request {
     pub jsonrpc: String,

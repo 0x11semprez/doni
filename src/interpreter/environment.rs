@@ -1,3 +1,11 @@
+//! Variable environment with lexical scoping.
+//!
+//! The interpreter uses this to store and look up variable bindings.
+//! Scopes are pushed and popped as blocks are entered and exited.
+//! Function calls introduce a "floor" that hides the caller's local
+//! scopes, so a called function only sees the global scope and its own
+//! locals.
+
 use crate::error::{DoniError, ErrorKind};
 use crate::interpreter::value::Value;
 use crate::parser::ast::DeclType;

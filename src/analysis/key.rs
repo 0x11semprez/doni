@@ -1,6 +1,16 @@
-// Musical key detection via chromagram and Krumhansl-Schmuckler algorithm.
+//! Musical key detection using the Krumhansl-Schmuckler algorithm.
+//!
+//! The approach:
+//!  1. Build a 12-bin chromagram by running the Goertzel algorithm at every
+//!     semitone frequency across octaves 2-6.
+//!  2. Rotate the chromagram to each of the 12 possible root notes.
+//!  3. Correlate each rotation against the Krumhansl-Kessler profiles for
+//!     major and minor keys.
+//!  4. The rotation and profile with the highest Pearson correlation wins.
+
 use std::f64::consts::PI;
 
+/// One of the 12 pitch classes in Western equal temperament.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PitchClass {
     C,
@@ -54,6 +64,7 @@ impl std::fmt::Display for PitchClass {
     }
 }
 
+/// Major or minor tonality.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Major,
@@ -69,6 +80,8 @@ impl std::fmt::Display for Mode {
     }
 }
 
+/// The detected musical key: a pitch class (e.g. C, F#) and a mode
+/// (major or minor).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyResult {
     pub pitch: PitchClass,
@@ -81,7 +94,10 @@ impl std::fmt::Display for KeyResult {
     }
 }
 
-// Krumhansl-Kessler key profiles
+// Krumhansl-Kessler key profiles. These are empirically derived weights
+// that describe how often each scale degree appears in music of a given
+// key. The correlation between a chromagram and these profiles tells us
+// which key the audio is most likely in.
 const MAJOR_PROFILE: [f64; 12] = [
     6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88,
 ];
@@ -108,7 +124,10 @@ pub fn detect_key(samples: &[f32], sample_rate: u32) -> Option<KeyResult> {
     find_best_key(&chroma)
 }
 
-/// Compute a 12-bin chromagram by summing DFT magnitudes into pitch classes.
+/// Compute a 12-bin chromagram. For each pitch class (C through B) across
+/// octaves 2-6, run the Goertzel algorithm to get the magnitude at that
+/// frequency, and accumulate into the corresponding chroma bin.
+/// Frequencies at or above the Nyquist limit (`sample_rate` / 2) are skipped.
 #[allow(clippy::indexing_slicing)]
 fn compute_chromagram(samples: &[f32], sample_rate: u32) -> [f64; 12] {
     let mut chroma = [0.0_f64; 12];
@@ -130,7 +149,9 @@ fn compute_chromagram(samples: &[f32], sample_rate: u32) -> [f64; 12] {
     chroma
 }
 
-/// Goertzel algorithm: efficient single-frequency DFT magnitude.
+/// Goertzel algorithm: compute the DFT magnitude at a single frequency.
+/// More efficient than a full FFT when you only need a few frequencies.
+/// Returns the magnitude (square root of power) at `freq` Hz.
 fn goertzel(samples: &[f32], n: usize, freq: f64, sample_rate: f64) -> f64 {
     let k = (freq * n as f64 / sample_rate).round();
     let w = 2.0 * PI * k / n as f64;
@@ -149,13 +170,15 @@ fn goertzel(samples: &[f32], n: usize, freq: f64, sample_rate: f64) -> f64 {
     power.max(0.0).sqrt()
 }
 
-/// Frequency of a pitch class in a given octave (A4 = 440 Hz).
+/// Compute the frequency in Hz of a pitch class in a given octave.
+/// Uses standard A4 = 440 Hz tuning and 12-tone equal temperament.
 fn pitch_class_freq(pitch_class: usize, octave: u32) -> f64 {
     let midi_note = (f64::from(octave) + 1.0).mul_add(12.0, pitch_class as f64);
     440.0 * ((midi_note - 69.0) / 12.0).exp2()
 }
 
-/// Find best matching key using Krumhansl-Schmuckler correlation.
+/// Try all 24 possible keys (12 pitch classes x 2 modes) and return the
+/// one whose profile best correlates with the chromagram.
 fn find_best_key(chroma: &[f64; 12]) -> Option<KeyResult> {
     let mut best_pitch = PitchClass::C;
     let mut best_mode = Mode::Major;
@@ -185,7 +208,9 @@ fn find_best_key(chroma: &[f64; 12]) -> Option<KeyResult> {
     })
 }
 
-/// Rotate chromagram so that index 0 corresponds to a different pitch class.
+/// Rotate the chromagram so that index 0 maps to a different pitch class.
+/// This lets us compare the same chromagram against profiles rooted at
+/// any of the 12 pitch classes.
 #[allow(clippy::indexing_slicing)]
 fn rotate_chroma(chroma: &[f64; 12], rotation: usize) -> [f64; 12] {
     let mut rotated = [0.0_f64; 12];
@@ -196,6 +221,8 @@ fn rotate_chroma(chroma: &[f64; 12], rotation: usize) -> [f64; 12] {
 }
 
 /// Pearson correlation coefficient between two 12-element arrays.
+/// Returns a value in [-1.0, 1.0]. Higher means the two distributions
+/// have more similar shapes. Returns 0.0 if either array has zero variance.
 fn pearson_correlation(a: &[f64; 12], b: &[f64; 12]) -> f64 {
     let n = 12.0_f64;
     let mean_a: f64 = a.iter().sum::<f64>() / n;

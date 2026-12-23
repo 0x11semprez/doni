@@ -1,3 +1,13 @@
+//! Recursive descent parser for Doni.
+//!
+//! Consumes a token list from the lexer and builds a [`Program`] AST.
+//! Parsing methods are split across files for readability:
+//! - `parse.rs` (this file): top-level structure, statements, expressions
+//! - `decl.rs`: typed variable declarations
+//! - `control.rs`: if/el/e, switch, while, for loops
+//! - `function.rs`: function declarations and type signatures
+//! - `expr.rs`: operator precedence (Pratt parsing)
+
 use crate::error::{DoniError, ErrorCode, ErrorKind, SourceLocation, Suggestion};
 use crate::lexer::{Span, Token, TokenKind};
 use crate::parser::ast::{AssignExpr, BinaryExpr, IncDecExpr, IndexExpr, UnaryExpr};
@@ -16,9 +26,11 @@ mod control;
 #[path = "function.rs"]
 mod function;
 
+/// The Doni parser. Walks through tokens left to right, building an AST.
 #[derive(Debug)]
 pub struct Parser {
     tokens: Vec<Token>,
+    /// Index of the next token to consume.
     current: usize,
 }
 

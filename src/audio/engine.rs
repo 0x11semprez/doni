@@ -1,3 +1,15 @@
+//! Audio mixing engine and renderer.
+//!
+//! The interpreter thread sends [`AudioCommand`]s through a lock-free SPSC
+//! ring buffer (from `rtrb`). The [`Renderer`] runs inside the cpal audio
+//! callback: it drains the ring buffer, updates the mixer, and writes
+//! interleaved float samples to the output buffer. Everything in the
+//! callback path is zero-allocation and lock-free because any blocking
+//! or allocation in the audio thread causes audible glitches.
+//!
+//! The [`AudioEngine`] is the interpreter-side handle. It owns the producer
+//! end of the ring buffer and manages the device thread lifecycle.
+
 use crate::audio::command::AudioCommand;
 use crate::audio::device::{CpalBackend, DeviceThread, OutputBackend, POLL_INTERVAL};
 use crate::audio::handoff::HandOff;
@@ -7,32 +19,51 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
+/// How many commands the SPSC ring buffer can hold before the interpreter
+/// blocks. 1024 gives plenty of headroom for bursts of play/stop commands.
 const RING_BUFFER_CAPACITY: usize = 1024;
 
-/// Most sources the mixer plays at once. Reserved up front so the audio
-/// thread never grows the source list.
+/// Maximum number of simultaneously playing sources. The source list is
+/// pre-allocated to this size so the audio thread never grows the Vec
+/// (which would allocate on the real-time thread).
 const MAX_SOURCES: usize = 64;
 
-/// Output rate assumed by `MixerState::new` in tests.
+/// Output sample rate used by `MixerState::new` in tests.
 #[cfg(test)]
 const DEFAULT_OUTPUT_RATE: u32 = 44_100;
 
+/// One sample currently being played by the mixer.
+///
+/// When the source sample rate differs from the output device rate,
+/// the mixer does linear interpolation between adjacent frames.
+/// `frame_pos` is fractional in that case, and `step` controls how
+/// fast we advance through the source data per output frame.
 struct PlayingSource {
     sample_id: u64,
+    /// Interleaved float sample data, shared via Arc to avoid copying.
     data: Arc<Vec<f32>>,
-    /// Read position in source frames. Fractional when resampling.
+    /// Current read position in source frames. Fractional when resampling
+    /// (e.g. 44.1kHz source on 48kHz output).
     frame_pos: f64,
-    /// Source frames to advance per output frame (source rate / output rate).
+    /// How many source frames to advance per output frame.
+    /// Computed as `source_rate` / `output_rate`.
     step: f64,
-    /// Frames per second of the source data.
+    /// Sample rate of the source data in Hz.
     source_rate: u32,
+    /// Number of interleaved channels in the source data.
     channels: u16,
+    /// Per-source volume multiplier (0.0 = silent, 1.0 = full).
     volume: f32,
 }
 
+/// Internal mixer state. Lives inside the audio callback (via `HandOff`)
+/// and is never accessed from the interpreter thread directly.
 struct MixerState {
+    /// Currently playing sources. Pre-allocated to `MAX_SOURCES` capacity.
     sources: Vec<PlayingSource>,
+    /// Master volume applied after mixing all sources together.
     master_volume: f32,
+    /// Output device sample rate in Hz, used to compute resampling step.
     output_rate: u32,
 }
 
@@ -50,7 +81,8 @@ impl MixerState {
         }
     }
 
-    /// Switch to a new output rate, keeping every source at its pitch.
+    /// Switch to a new output sample rate. Recalculates the resampling step
+    /// for every playing source so they keep their original pitch.
     fn set_output_rate(&mut self, output_rate: u32) {
         self.output_rate = output_rate.max(1);
         for source in &mut self.sources {
@@ -58,6 +90,8 @@ impl MixerState {
         }
     }
 
+    /// Apply one command to the mixer. Returns true to keep running,
+    /// false on Shutdown (which means stop processing).
     fn process_command(&mut self, cmd: AudioCommand) -> bool {
         match cmd {
             AudioCommand::Play {
@@ -66,7 +100,8 @@ impl MixerState {
                 sample_rate,
                 channels,
             } => {
-                // Dropping the play request beats allocating on the audio thread.
+                // If we are at capacity, silently drop the play request.
+                // Allocating to grow the Vec would violate real-time safety.
                 if self.sources.len() < MAX_SOURCES && channels > 0 {
                     self.sources.push(PlayingSource {
                         sample_id,
@@ -112,6 +147,12 @@ impl MixerState {
         }
     }
 
+    /// Mix all playing sources into `output`. The buffer is interleaved with
+    /// `out_channels` channels. Sources that reach the end of their data are
+    /// removed. Final output is clamped to [-1.0, 1.0] to prevent clipping
+    /// from damaging speakers or ears.
+    ///
+    /// This runs on the audio thread. Must not allocate, lock, or do I/O.
     #[inline]
     #[allow(clippy::indexing_slicing)]
     fn mix_into(&mut self, output: &mut [f32], out_channels: usize) {
@@ -150,17 +191,25 @@ impl MixerState {
     }
 }
 
-/// What the audio callback owns: the command queue and the mixer.
+/// Owned by the audio callback via [`HandOff`]. Contains the consumer end
+/// of the command ring buffer and the mixer that produces output samples.
 struct AudioState {
     consumer: Consumer<AudioCommand>,
     mixer: MixerState,
 }
 
-/// Fills output buffers from the mixer. Cloned into every stream the device
-/// thread opens; all clones share the same mixer state.
+/// Runs inside the cpal audio callback to fill output buffers.
+///
+/// Cloned into each new stream the device thread opens. All clones share
+/// the same `AudioState` through a `HandOff` cell, so only one stream
+/// at a time holds the mixer. This is how playback survives device switches
+/// without losing state.
 #[derive(Clone)]
 pub struct Renderer {
+    /// The `HandOff` cell lets the callback take exclusive access to the mixer
+    /// without a mutex. Only one callback can hold it at a time.
     state: Arc<HandOff<AudioState>>,
+    /// Atomic counters so the interpreter can poll for idle without locking.
     status: Arc<PlaybackStatus>,
 }
 
@@ -171,12 +220,15 @@ impl std::fmt::Debug for Renderer {
 }
 
 impl Renderer {
-    /// Fill one interleaved buffer. Called on the audio thread: applies
-    /// pending commands, then mixes. Never allocates or blocks.
+    /// Fill one interleaved output buffer. Called by cpal on the audio thread.
+    /// Drains pending commands from the ring buffer, then mixes all playing
+    /// sources into `data`. Must never allocate, lock, or do I/O.
     #[inline]
     pub fn render(&mut self, data: &mut [f32], channels: usize) {
         let Some(mut state) = self.state.take() else {
-            // Only during a device switch, before the old stream is gone.
+            // During a device switch, the old stream's callback still runs
+            // briefly while the new stream is being created. Output silence
+            // until the HandOff cell is available again.
             data.fill(0.0);
             return;
         };
@@ -196,14 +248,16 @@ impl Renderer {
         } else {
             data.fill(0.0);
         }
-        // Publish `active` before `processed`: a reader that sees the new
-        // count also sees the sources those commands started.
+        // Write `active` before `processed` so that when the interpreter
+        // sees the updated processed count, the active count already
+        // reflects the sources those commands started or stopped.
         self.status
             .active
             .store(state.mixer.sources.len(), Ordering::Release);
         self.status.processed.fetch_add(applied, Ordering::Release);
 
-        // The cell was emptied by `take` above and nobody else fills it.
+        // Return the state to the HandOff cell. We took it at the top of
+        // this function and nothing else puts it back, so this always succeeds.
         let _ = self.state.put(state);
     }
 
@@ -219,9 +273,11 @@ impl Renderer {
 
 /// Interpreter-side handle to audio playback.
 ///
-/// Commands go through a lock-free ring buffer to the audio callback. After
-/// `start`, a device thread keeps the output on the system default device
-/// and moves it when the default changes.
+/// The interpreter creates an `AudioEngine`, then calls [`send`](Self::send)
+/// to push commands through the lock-free ring buffer to the audio callback.
+/// After [`start`](Self::start), a background device thread keeps the output
+/// on the system default device and reopens the stream when the default
+/// changes (e.g. headphones plugged in).
 pub struct AudioEngine {
     producer: Producer<AudioCommand>,
     running: Arc<AtomicBool>,
@@ -231,8 +287,8 @@ pub struct AudioEngine {
     sent: u64,
 }
 
-/// Counters the audio thread publishes so other threads can tell when
-/// playback is over without locking.
+/// Atomic counters published by the audio thread so the interpreter can
+/// check whether playback is finished without locking or blocking.
 #[derive(Debug, Default)]
 struct PlaybackStatus {
     /// Commands the audio thread has applied.
@@ -251,7 +307,8 @@ impl std::fmt::Debug for AudioEngine {
 }
 
 impl AudioEngine {
-    /// Create new audio engine. Does not start playback.
+    /// Create a new audio engine. Allocates the ring buffer and mixer state
+    /// but does not open an audio device or start playback yet.
     pub fn new() -> Result<Self, DoniError> {
         let (producer, consumer) = RingBuffer::new(RING_BUFFER_CAPACITY);
         let status = Arc::new(PlaybackStatus::default());
@@ -292,7 +349,8 @@ impl AudioEngine {
         Ok(())
     }
 
-    /// A renderer that plays this engine's commands.
+    /// Get a clone of this engine's renderer. The device thread needs this
+    /// to wire the mixer into the cpal audio callback.
     pub fn renderer(&self) -> Renderer {
         self.renderer.clone()
     }

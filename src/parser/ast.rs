@@ -1,10 +1,23 @@
+//! Abstract syntax tree types for Doni programs.
+//!
+//! A Doni program has three optional top-level blocks (constructor, meta,
+//! realtime) plus free-standing statements and function declarations.
+//! The AST mirrors this structure. Every node carries a [`Span`] so error
+//! messages can point back to the original source location.
+
 use crate::lexer::Span;
 
+/// Root of the AST. Represents one complete Doni source file.
 #[derive(Debug, Clone)]
 pub struct Program {
+    /// `use` import declarations at the top of the file.
     pub uses: Vec<UseDecl>,
+    /// The `constructor` block: runs once at startup to load samples
+    /// and set up sound sets.
     pub constructor: Option<Block>,
+    /// The `meta` block: static metadata and analysis declarations.
     pub meta: Option<Block>,
+    /// The `realtime` block: runs in a loop for live audio processing.
     pub realtime: Option<Block>,
     pub span: Span,
     /// Statements and function declarations written outside any block,
@@ -12,12 +25,15 @@ pub struct Program {
     pub top_level: Vec<Statement>,
 }
 
+/// A `use std::thread::{ constructor, realtime }` import.
 #[derive(Debug, Clone)]
 pub struct UseDecl {
+    /// Path segments, e.g. `["std", "thread", "constructor"]`.
     pub path: Vec<String>,
     pub span: Span,
 }
 
+/// A named top-level block (constructor, meta, or realtime).
 #[derive(Debug, Clone)]
 pub struct Block {
     pub kind: BlockKind,
@@ -32,6 +48,8 @@ pub enum BlockKind {
     Realtime,
 }
 
+/// A single statement in Doni: variable declaration, expression, control
+/// flow, function declaration, or return.
 #[derive(Debug, Clone)]
 pub enum Statement {
     VarDecl(VarDecl),
@@ -88,6 +106,7 @@ pub struct ForBinding {
     pub name: String,
 }
 
+/// An expression: anything that produces a value.
 #[derive(Debug, Clone)]
 pub enum Expr {
     StringLiteral(String, Span),
