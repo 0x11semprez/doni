@@ -508,7 +508,8 @@ mod tests {
         writer.write_sample(0_i16).unwrap();
         writer.finalize().unwrap();
 
-        let decl = format!("sound a = load(\"{}\")", path.display());
+        let escaped = path.display().to_string().replace('\\', "\\\\");
+        let decl = format!("sound a = load(\"{escaped}\")");
         let output = run_repl(vec![&decl, ".env"]);
         assert!(output.contains("  a: "), "{output}");
     }

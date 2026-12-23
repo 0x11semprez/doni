@@ -36,10 +36,11 @@ fn write_program(dir: &Path, name: &str, source: &str) -> std::path::PathBuf {
 }
 
 fn program(wav: &Path) -> String {
+    let escaped = wav.display().to_string().replace('\\', "\\\\");
     format!(
         "// top-level code and functions\n\
          announce(\"track\");\n\
-         sound track = loadTrack(\"{}\");\n\
+         sound track = loadTrack(\"{escaped}\");\n\
          println << \"rate \" << rate(track);\n\
          \n\
          void announce(string what) noexcept {{\n\
@@ -61,7 +62,6 @@ fn program(wav: &Path) -> String {
          realtime {{\n\
          \x20   track.play();\n\
          }}\n",
-        wav.display()
     )
 }
 

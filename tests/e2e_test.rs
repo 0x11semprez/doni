@@ -581,9 +581,9 @@ fn play_without_audio_warns_and_succeeds() {
     }
     writer.finalize().unwrap();
 
+    let escaped = file.path().display().to_string().replace('\\', "\\\\");
     let code = format!(
-        "constructor {{\n    sound s = load(\"{}\")\n}}\nrealtime {{\n    s.play()\n}}\n",
-        file.path().display()
+        "constructor {{\n    sound s = load(\"{escaped}\")\n}}\nrealtime {{\n    s.play()\n}}\n",
     );
     doni()
         .env("DONI_NO_AUDIO", "1")
@@ -613,10 +613,9 @@ fn gain_non_numeric_arg_errors() {
     }
     writer.finalize().unwrap();
 
-    let code = format!(
-        "constructor {{\n    sound s = load(\"{}\");\n    s.gain(\"loud\");\n}}",
-        file.path().display()
-    );
+    let escaped = file.path().display().to_string().replace('\\', "\\\\");
+    let code =
+        format!("constructor {{\n    sound s = load(\"{escaped}\");\n    s.gain(\"loud\");\n}}",);
     doni()
         .env("DONI_NO_AUDIO", "1")
         .args(["-e", &code])
