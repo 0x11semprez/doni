@@ -142,11 +142,32 @@ impl Lexer {
 
     fn string(&mut self) -> Result<(), DoniError> {
         while !self.is_at_end() && self.peek() != '"' {
-            if self.peek() == '\n' {
-                self.line += 1;
-                self.column = 1;
+            if self.peek() == '\\' {
+                self.advance(); // consume backslash
+                if self.is_at_end() {
+                    return Err(self
+                        .make_error("unterminated string".to_string())
+                        .with_code(ErrorCode::E004));
+                }
+                let escaped = self.peek();
+                match escaped {
+                    '"' | '\\' | 'n' | 't' | 'r' | '0' => {
+                        self.advance();
+                    }
+                    _ => {
+                        self.advance();
+                        return Err(self
+                            .make_error(format!("invalid escape sequence '\\{escaped}'"))
+                            .with_code(ErrorCode::E007));
+                    }
+                }
+            } else {
+                if self.peek() == '\n' {
+                    self.line += 1;
+                    self.column = 1;
+                }
+                self.advance();
             }
-            self.advance();
         }
 
         if self.is_at_end() {
@@ -634,6 +655,66 @@ mod tests {
     fn multiline_string() {
         let tokens = lex("\"line1\nline2\"");
         assert_eq!(tokens[0].kind, TokenKind::StringLiteral);
+    }
+
+    #[test]
+    fn escaped_quote_in_string() {
+        let tokens = lex(r#""hello \"world\"""#);
+        assert_eq!(tokens[0].kind, TokenKind::StringLiteral);
+        assert_eq!(tokens[0].lexeme, r#""hello \"world\"""#);
+    }
+
+    #[test]
+    fn escaped_backslash_in_string() {
+        let tokens = lex(r#""path\\to\\file""#);
+        assert_eq!(tokens[0].kind, TokenKind::StringLiteral);
+        assert_eq!(tokens[0].lexeme, r#""path\\to\\file""#);
+    }
+
+    #[test]
+    fn escaped_control_chars_in_string() {
+        let tokens = lex(r#""line1\nline2\ttab\r\0""#);
+        assert_eq!(tokens[0].kind, TokenKind::StringLiteral);
+        assert_eq!(tokens[0].lexeme, r#""line1\nline2\ttab\r\0""#);
+    }
+
+    #[test]
+    fn invalid_escape_sequence_error() {
+        let result = Lexer::new(r#""bad\x""#).tokenize();
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Syntax);
+        assert!(err.message.contains(r"\x"));
+    }
+
+    #[test]
+    fn backslash_at_end_of_unterminated_string() {
+        let result = Lexer::new(r#""trailing\"#).tokenize();
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(err.message.contains("unterminated string"));
+    }
+
+    #[test]
+    fn escaped_quote_does_not_terminate_string() {
+        let tokens = lex(r#""she said \"hi\"" "#);
+        assert_eq!(tokens.len(), 2); // StringLiteral + Eof
+        assert_eq!(tokens[0].kind, TokenKind::StringLiteral);
+    }
+
+    #[test]
+    fn string_with_only_escapes() {
+        let tokens = lex(r#""\"\\\n\t\r\0""#);
+        assert_eq!(tokens[0].kind, TokenKind::StringLiteral);
+    }
+
+    #[test]
+    fn multiple_strings_with_escapes() {
+        let tokens = lex(r#""a\"b" "c\\d""#);
+        assert_eq!(tokens[0].kind, TokenKind::StringLiteral);
+        assert_eq!(tokens[0].lexeme, r#""a\"b""#);
+        assert_eq!(tokens[1].kind, TokenKind::StringLiteral);
+        assert_eq!(tokens[1].lexeme, r#""c\\d""#);
     }
 
     #[test]

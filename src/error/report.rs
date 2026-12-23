@@ -53,6 +53,8 @@ pub enum ErrorCode {
     E005,
     /// Audio device error
     E006,
+    /// Invalid escape sequence in string literal
+    E007,
     /// Duplicate block (constructor, meta, realtime)
     E008,
     /// Missing required argument
@@ -71,6 +73,7 @@ impl ErrorCode {
             Self::E004 => "E004",
             Self::E005 => "E005",
             Self::E006 => "E006",
+            Self::E007 => "E007",
             Self::E008 => "E008",
             Self::E009 => "E009",
             Self::E010 => "E010",
@@ -454,6 +457,7 @@ mod tests {
             (ErrorCode::E004, "E004"),
             (ErrorCode::E005, "E005"),
             (ErrorCode::E006, "E006"),
+            (ErrorCode::E007, "E007"),
             (ErrorCode::E008, "E008"),
             (ErrorCode::E009, "E009"),
             (ErrorCode::E010, "E010"),
