@@ -32,12 +32,20 @@ pub struct Parser {
     tokens: Vec<Token>,
     /// Index of the next token to consume.
     current: usize,
+    /// Current expression nesting depth to prevent stack overflow.
+    expr_depth: usize,
 }
+
+const MAX_EXPR_DEPTH: usize = 32;
 
 #[allow(clippy::indexing_slicing)]
 impl Parser {
     pub const fn new(tokens: Vec<Token>) -> Self {
-        Self { tokens, current: 0 }
+        Self {
+            tokens,
+            current: 0,
+            expr_depth: 0,
+        }
     }
 
     pub fn parse(&mut self) -> Result<Program, DoniError> {
@@ -332,6 +340,21 @@ impl Parser {
     }
 
     fn parse_expr(&mut self) -> Result<Expr, DoniError> {
+        self.expr_depth += 1;
+        if self.expr_depth > MAX_EXPR_DEPTH {
+            let span = self.current_span();
+            self.expr_depth -= 1;
+            return Err(
+                Self::error_at(&span, "expression nesting is too deep".to_string())
+                    .with_code(ErrorCode::E001),
+            );
+        }
+        let result = self.parse_expr_inner();
+        self.expr_depth -= 1;
+        result
+    }
+
+    fn parse_expr_inner(&mut self) -> Result<Expr, DoniError> {
         let target = self.parse_binary(1)?;
 
         let Some(op) = expr::assign_op(&self.peek_kind()) else {
@@ -1694,5 +1717,27 @@ realtime () -> music {
         parser.advance();
         parser.advance();
         assert!(parser.is_at_end());
+    }
+
+    #[test]
+    fn deep_nesting_returns_error_instead_of_stack_overflow() {
+        let depth = MAX_EXPR_DEPTH + 1;
+        let open = "(".repeat(depth);
+        let close = ")".repeat(depth);
+        let source = format!("constructor {{ println << {open}1{close}; }}");
+        let err = parse_source(&source).unwrap_err();
+        assert!(
+            err.message.contains("nesting is too deep"),
+            "expected depth error, got: {}",
+            err.message
+        );
+    }
+
+    #[test]
+    fn nesting_below_limit_succeeds() {
+        let open = "(".repeat(20);
+        let close = ")".repeat(20);
+        let source = format!("constructor {{ println << {open}1{close}; }}");
+        parse_source(&source).unwrap();
     }
 }
