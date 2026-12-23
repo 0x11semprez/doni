@@ -1003,3 +1003,17 @@ fn meta_allows_analysis() {
         .success()
         .stdout(predicate::str::contains("42"));
 }
+
+// --- Parser depth limit (#112) ---
+
+#[test]
+fn deeply_nested_expression_returns_error() {
+    let open = "(".repeat(200);
+    let close = ")".repeat(200);
+    let source = format!("constructor {{ println << {open}1{close}; }}");
+    doni()
+        .args(["-e", &source])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("nesting is too deep"));
+}
