@@ -1436,7 +1436,7 @@ mod tests {
                 .unwrap();
         }
         writer.finalize().unwrap();
-        (dir, path.display().to_string())
+        (dir, path.display().to_string().replace('\\', "\\\\"))
     }
 
     fn run_with_sound(frames: usize, body: &str) -> Result<(VecSink, Output), DoniError> {
