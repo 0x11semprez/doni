@@ -814,15 +814,29 @@ impl<S: CommandSink> Interpreter<S> {
             )
         })?;
         let value = self.eval_expr(arg)?;
-        value.as_float().ok_or_else(|| {
-            runtime_error(
-                &call.span,
-                format!(
-                    "{method_name}() expected numeric argument, got {}",
-                    value.type_name()
-                ),
-            )
-        })
+        value
+            .as_float()
+            .ok_or_else(|| {
+                runtime_error(
+                    &call.span,
+                    format!(
+                        "{method_name}() expected numeric argument, got {}",
+                        value.type_name()
+                    ),
+                )
+            })
+            .and_then(|f| {
+                if f.is_nan() || f.is_infinite() {
+                    Err(runtime_error(
+                        &call.span,
+                        format!(
+                            "{method_name}() received NaN or Inf — refusing to send to audio thread"
+                        ),
+                    ))
+                } else {
+                    Ok(f)
+                }
+            })
     }
 }
 
@@ -1547,6 +1561,36 @@ mod tests {
     fn method_missing_argument_is_an_error() {
         let err = run_with_sound(1, "s.gain()").unwrap_err();
         assert!(err.message.contains("requires argument"));
+    }
+
+    #[test]
+    fn gain_rejects_negative_infinity() {
+        let err = run_with_sound(1, "s.gain(linear_to_db(0.0))").unwrap_err();
+        assert!(
+            err.message.contains("NaN or Inf"),
+            "expected NaN/Inf error, got: {}",
+            err.message
+        );
+    }
+
+    #[test]
+    fn reverb_rejects_nan_inf() {
+        let err = run_with_sound(1, "s.reverb(linear_to_db(0.0))").unwrap_err();
+        assert!(
+            err.message.contains("NaN or Inf"),
+            "expected NaN/Inf error, got: {}",
+            err.message
+        );
+    }
+
+    #[test]
+    fn delay_rejects_nan_inf() {
+        let err = run_with_sound(1, "s.delay(linear_to_db(0.0))").unwrap_err();
+        assert!(
+            err.message.contains("NaN or Inf"),
+            "expected NaN/Inf error, got: {}",
+            err.message
+        );
     }
 
     #[test]
