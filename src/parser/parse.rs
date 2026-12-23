@@ -924,6 +924,12 @@ mod tests {
     }
 
     #[test]
+    fn braced_use_bad_token_errors() {
+        let err = parse_source("use std::thread::{ 42 }").unwrap_err();
+        assert!(err.message.contains("expected import name"));
+    }
+
+    #[test]
     fn empty_constructor() {
         let program = parse_source("constructor {}").unwrap();
         assert!(program.constructor.is_some());
