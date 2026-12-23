@@ -3,7 +3,7 @@ use crate::error::{DoniError, ErrorKind};
 use crate::interpreter::{Interpreter, Output, VecSink};
 use crate::lexer::Lexer;
 use crate::parser::parse::Parser;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
 
@@ -97,7 +97,14 @@ impl DoniRuntime {
                 format!("cannot read '{}': {e}", path.display()),
             )
         })?;
-        self.run_line(&source)
+        let tokens = Lexer::new(&source).tokenize()?;
+        let program = Parser::new(tokens).parse()?;
+
+        let sink = Self::create_sink();
+        let mut interp = Interpreter::new(sink);
+        interp.set_base_dir(path.parent().map(Path::to_path_buf));
+        interp.run(&program)?;
+        Ok(interp.output().clone())
     }
 
     /// Parse and execute a Doni file on a background thread.
@@ -118,9 +125,10 @@ impl DoniRuntime {
 
         let (tx, rx) = mpsc::channel();
         let sink = Self::create_sink();
+        let base_dir = path.parent().map(Path::to_path_buf);
 
         thread::spawn(move || {
-            let result = run_source_with_sink(&source, sink);
+            let result = run_source_with_sink(&source, sink, base_dir);
             let _ = tx.send(result);
         });
 
@@ -207,10 +215,15 @@ impl Drop for DoniRuntime {
     }
 }
 
-fn run_source_with_sink(source: &str, sink: VecSink) -> Result<RunResult, DoniError> {
+fn run_source_with_sink(
+    source: &str,
+    sink: VecSink,
+    base_dir: Option<PathBuf>,
+) -> Result<RunResult, DoniError> {
     let tokens = Lexer::new(source).tokenize()?;
     let program = Parser::new(tokens).parse()?;
     let mut interp = Interpreter::new(sink);
+    interp.set_base_dir(base_dir);
     interp.run(&program)?;
     let output = interp.output().clone();
     let commands = interp.into_sink().commands;
@@ -443,14 +456,14 @@ mod tests {
     fn run_source_with_sink_success() {
         let sink = VecSink::default();
         let result =
-            run_source_with_sink("meta { println << \"via sink\" << endl; }", sink).unwrap();
+            run_source_with_sink("meta { println << \"via sink\" << endl; }", sink, None).unwrap();
         assert_eq!(result.output.lines[0], "via sink");
     }
 
     #[test]
     fn run_source_with_sink_error() {
         let sink = VecSink::default();
-        let result = run_source_with_sink("invalid {{{ syntax", sink);
+        let result = run_source_with_sink("invalid {{{ syntax", sink, None);
         assert!(result.is_err());
     }
 
