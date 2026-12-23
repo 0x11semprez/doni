@@ -11,7 +11,7 @@ use crate::parser::ast::{
     Block, Expr, ForLoop, FunctionCall, MemberAccess, MethodCall, PrintLn, Program, Statement,
     TypeName, UseDecl, VarDecl,
 };
-use crate::sample::{Sample, SampleLoader};
+use crate::sample::SampleLoader;
 use crate::stdlib;
 use std::path::Path;
 use std::sync::Arc;
@@ -395,8 +395,10 @@ impl<S: CommandSink> Interpreter<S> {
         })?;
 
         let id = next_sample_id();
+        let data_arc = Arc::new(sample.data.clone());
         Ok(Value::Sound {
             sample: Arc::new(sample),
+            data_arc,
             id,
             name: path_str,
         })
@@ -409,10 +411,15 @@ impl<S: CommandSink> Interpreter<S> {
             .ok_or_else(|| runtime_error(&call.span, "play() requires a sound argument"))?;
         let value = self.eval_expr(arg)?;
         match &value {
-            Value::Sound { sample, id, .. } => {
+            Value::Sound {
+                data_arc,
+                id,
+                sample,
+                ..
+            } => {
                 self.sink.send(AudioCommand::Play {
                     sample_id: *id,
-                    data: Arc::clone(&sample.data_arc()),
+                    data: Arc::clone(data_arc),
                     sample_rate: sample.sample_rate,
                     channels: sample.channels,
                 })?;
@@ -475,10 +482,15 @@ impl<S: CommandSink> Interpreter<S> {
 
     fn method_play(&mut self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
         match object {
-            Value::Sound { sample, id, .. } => {
+            Value::Sound {
+                data_arc,
+                id,
+                sample,
+                ..
+            } => {
                 self.sink.send(AudioCommand::Play {
                     sample_id: *id,
-                    data: Arc::clone(&sample.data_arc()),
+                    data: Arc::clone(data_arc),
                     sample_rate: sample.sample_rate,
                     channels: sample.channels,
                 })?;
@@ -811,17 +823,6 @@ impl<S: CommandSink> Interpreter<S> {
                 ),
             )
         })
-    }
-}
-
-/// Helper to build an `Arc<Vec<f32>>` from a `Sample` for the audio engine.
-trait SampleDataArc {
-    fn data_arc(&self) -> Arc<Vec<f32>>;
-}
-
-impl SampleDataArc for Sample {
-    fn data_arc(&self) -> Arc<Vec<f32>> {
-        Arc::new(self.data.clone())
     }
 }
 
@@ -1450,6 +1451,59 @@ mod tests {
         assert!(matches!(sink.commands[3], AudioCommand::Stop { .. }));
         assert_eq!(output.lines.len(), 2);
         assert!(output.lines[1].starts_with("14"), "{:?}", output.lines);
+    }
+
+    #[test]
+    fn play_clones_arc_not_data() {
+        let (_dir, path) = wav_fixture(100);
+        let source = format!(
+            "constructor {{\n    sound s = load(\"{path}\")\n    s.play()\n    s.play()\n    play(s)\n}}\n"
+        );
+        let (_, sink, _) = run_source(&source).unwrap();
+        let plays: Vec<_> = sink
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                AudioCommand::Play { data, .. } => Some(data),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(plays.len(), 3);
+        assert!(Arc::ptr_eq(plays[0], plays[1]));
+        assert!(Arc::ptr_eq(plays[1], plays[2]));
+    }
+
+    #[test]
+    fn data_arc_matches_sample_content() {
+        let (_dir, path) = wav_fixture(4);
+        let source = format!("constructor {{\n    sound s = load(\"{path}\")\n    s.play()\n}}\n");
+        let (_, sink, _) = run_source(&source).unwrap();
+        match &sink.commands[0] {
+            AudioCommand::Play { data, .. } => {
+                assert_eq!(data.len(), 4);
+                assert!(data.iter().all(|s| s.abs() > 0.0));
+            }
+            other => panic!("expected Play, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn multiple_plays_no_extra_allocation() {
+        let (_dir, path) = wav_fixture(1000);
+        let source = format!(
+            "constructor {{\n    sound s = load(\"{path}\")\n    s.play()\n    s.play()\n    s.play()\n    s.play()\n    s.play()\n}}\n"
+        );
+        let (_, sink, _) = run_source(&source).unwrap();
+        let arcs: Vec<_> = sink
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                AudioCommand::Play { data, .. } => Some(Arc::as_ptr(data)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(arcs.len(), 5);
+        assert!(arcs.windows(2).all(|w| w[0] == w[1]));
     }
 
     #[test]
