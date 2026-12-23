@@ -1,15 +1,13 @@
 //! Entry point for the `doni` binary.
 //!
 //! Dispatches to the appropriate mode based on CLI arguments:
-//! run a file, evaluate an expression, start a REPL, dump tokens/AST for
-//! debugging, format source files, or start a session server for editor
-//! integration.
+//! run a file, evaluate an expression, dump tokens/AST for debugging,
+//! format source files, or start a session server for editor integration.
 
 use doni::cli::{Action, Cli};
 use doni::interpreter::Interpreter;
 use doni::lexer::Lexer;
 use doni::parser::parse::Parser;
-use doni::repl::Repl;
 use doni::runtime::PlaybackSink;
 use doni::session::Session;
 use std::process::ExitCode;
@@ -40,13 +38,6 @@ fn main() -> ExitCode {
         Action::DumpAst(path) => dump_ast(&path),
         Action::Format { paths, check } => format_files(&paths, check),
         Action::Session => run_session_mode(),
-        Action::Repl => match Repl::new().run() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("error: {e}");
-                ExitCode::from(1)
-            }
-        },
     }
 }
 

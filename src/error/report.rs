@@ -12,7 +12,7 @@ use std::fmt;
 pub struct SourceLocation {
     pub line: usize,
     pub column: usize,
-    /// File path, if known. `None` for REPL input.
+    /// File path, if known. `None` for inline eval or unknown source.
     pub file: Option<String>,
     /// The full text of the source line, used to show context in diagnostics.
     pub source_line: Option<String>,
@@ -168,7 +168,7 @@ impl DoniError {
     }
 
     /// Name the file of every location that has none yet, so the report
-    /// shows `song.doni:3:5` instead of `<repl>:3:5`.
+    /// shows `song.doni:3:5` instead of `<input>:3:5`.
     #[must_use]
     pub fn in_file(mut self, file: &str) -> Self {
         let locations = self
@@ -211,7 +211,7 @@ impl fmt::Display for DoniError {
         }
 
         if let Some(ref loc) = self.location {
-            let file = loc.file.as_deref().unwrap_or("<repl>");
+            let file = loc.file.as_deref().unwrap_or("<input>");
             write!(
                 f,
                 "\n  {} {}:{}:{}",
@@ -245,7 +245,7 @@ impl fmt::Display for DoniError {
 
         // Related spans (secondary locations)
         for rel in &self.related {
-            let file = rel.location.file.as_deref().unwrap_or("<repl>");
+            let file = rel.location.file.as_deref().unwrap_or("<input>");
             write!(
                 f,
                 "\n  {} {}:{}:{}",
@@ -408,7 +408,7 @@ mod tests {
     }
 
     #[test]
-    fn display_repl_location_with_source() {
+    fn display_anonymous_location_with_source() {
         let err = DoniError::new(ErrorKind::Syntax, "bad").with_location(SourceLocation {
             line: 1,
             column: 3,
@@ -416,7 +416,7 @@ mod tests {
             source_line: Some("  @bad".to_string()),
         });
         let output = format!("{err}");
-        assert!(output.contains("<repl>:1:3"));
+        assert!(output.contains("<input>:1:3"));
         assert!(output.contains("@bad"));
     }
 
@@ -545,7 +545,7 @@ mod tests {
             "previously seen here",
         );
         let output = format!("{err}");
-        assert!(output.contains("<repl>:5:3"));
+        assert!(output.contains("<input>:5:3"));
         assert!(output.contains("previously seen here"));
     }
 
@@ -709,7 +709,7 @@ mod tests {
     }
 
     #[test]
-    fn display_repl_location_without_source_line() {
+    fn display_anonymous_location_without_source_line() {
         let err = DoniError::new(ErrorKind::Syntax, "unexpected").with_location(SourceLocation {
             line: 1,
             column: 1,
@@ -717,7 +717,7 @@ mod tests {
             source_line: None,
         });
         let output = format!("{err}");
-        assert!(output.contains("<repl>:1:1"));
+        assert!(output.contains("<input>:1:1"));
         assert!(!output.contains('^'));
     }
 

@@ -24,8 +24,6 @@ pub enum Action {
     Format { paths: Vec<PathBuf>, check: bool },
     /// Start a long-lived session (JSON-RPC on stdin/stdout).
     Session,
-    /// Start the interactive REPL.
-    Repl,
 }
 
 /// Parsed command-line interface.
@@ -46,7 +44,7 @@ impl Cli {
 
         let Some(first) = args.next() else {
             return Ok(Self {
-                action: Action::Repl,
+                action: Action::Help,
             });
         };
 
@@ -106,7 +104,6 @@ impl Cli {
 doni — a language for live sound mixing
 
 Usage:
-  doni                     Start the interactive REPL
   doni <file.doni>         Execute a source file
   doni -e \"<code>\"         Evaluate an inline expression
   doni --dump-tokens <f>   Lex a file and print tokens
@@ -166,9 +163,9 @@ mod tests {
     }
 
     #[test]
-    fn no_args_means_repl() {
+    fn no_args_means_help() {
         let cli = parse(&[]).unwrap();
-        assert_eq!(cli.action, Action::Repl);
+        assert_eq!(cli.action, Action::Help);
     }
 
     #[test]

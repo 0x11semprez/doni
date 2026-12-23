@@ -167,7 +167,7 @@ mod tests {
         let text = format!("{error}");
         let message = text.find("the file didn't load").unwrap();
         let cause = text.find("caused by: failed to load 'x.wav'").unwrap();
-        let place = text.find("<repl>:2:7").unwrap();
+        let place = text.find("<input>:2:7").unwrap();
         assert!(message < cause && cause < place);
     }
 
