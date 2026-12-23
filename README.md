@@ -15,9 +15,6 @@ cargo install --path .
 # Run a file
 doni examples/hello.doni
 
-# Start the REPL
-doni
-
 # Evaluate an expression
 doni -e 'constructor { println << "hello" << endl; }'
 ```
@@ -121,23 +118,12 @@ C++ effect plugins go in `~/.doni/plugins/` or directories in `DONI_PLUGIN_PATH`
 ## CLI
 
 ```
-doni                      Start the REPL
 doni <file.doni>          Run a file
 doni -e "<code>"          Evaluate inline code
 doni --version            Print version
 doni --help               Show usage
 doni --dump-tokens <file> Dump lexer output
 doni --dump-ast <file>    Dump parser output
-```
-
-## REPL commands
-
-```
-doni> .help       Show commands
-doni> .env        Show variables
-doni> .history    Show input history
-doni> .clear      Clear screen
-doni> .quit       Exit
 ```
 
 ## Editor support

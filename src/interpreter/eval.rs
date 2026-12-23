@@ -131,8 +131,7 @@ impl<S: CommandSink> Interpreter<S> {
 
     /// Run a full program.
     ///
-    /// Returns the value of the last statement of the last block that ran,
-    /// so the REPL can echo expression results.
+    /// Returns the value of the last statement of the last block that ran.
     pub fn run(&mut self, program: &Program) -> Result<Value, DoniError> {
         let rt_errors = crate::checker::check_realtime(program);
         if let Some(first) = rt_errors.into_iter().next() {
@@ -164,11 +163,6 @@ impl<S: CommandSink> Interpreter<S> {
     /// Access collected output (from println/print statements).
     pub fn output(&self) -> &Output {
         &self.output
-    }
-
-    /// Clear collected output (used by REPL between evaluations).
-    pub fn clear_output(&mut self) {
-        self.output.lines.clear();
     }
 
     /// Dump all variables in the global scope as (name, display) pairs.
@@ -1114,23 +1108,6 @@ mod tests {
     fn output_default() {
         let output = Output::default();
         assert_eq!(output.lines.len(), 0);
-    }
-
-    #[test]
-    fn clear_output_empties_lines() {
-        let (_, _, _) = run_source("meta { println << \"hello\"; }").unwrap();
-        let mut interp = Interpreter::new(VecSink::default());
-        let program = Parser::new(
-            Lexer::new("meta { println << \"hi\"; }")
-                .tokenize()
-                .unwrap(),
-        )
-        .parse()
-        .unwrap();
-        interp.run(&program).unwrap();
-        assert_ne!(interp.output().lines.len(), 0);
-        interp.clear_output();
-        assert_eq!(interp.output().lines.len(), 0);
     }
 
     #[test]

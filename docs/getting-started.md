@@ -10,7 +10,7 @@ cargo install --path .
 
 This builds two binaries:
 
-- `doni` — the language runtime and REPL
+- `doni` — the language runtime
 - `doni-lsp` — the language server for editor integration
 
 ## Your first program
@@ -80,32 +80,6 @@ Types:
 - `string` — text
 - `sound` — audio sample handle
 - `skit` — collection of sounds
-
-## Using the REPL
-
-Start the interactive REPL:
-
-```bash
-doni
-```
-
-You get a prompt where you can type Doni code:
-
-```
-doni> constructor { println << "hello" << endl; }
-hello
-doni> .help
-```
-
-REPL commands start with a dot:
-
-| Command | What it does |
-|---------|-------------|
-| `.help` | Show available commands |
-| `.env` | Show all defined variables |
-| `.history` | Show input history |
-| `.clear` | Clear the screen |
-| `.quit` | Exit the REPL |
 
 ## Math functions
 

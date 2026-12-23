@@ -57,7 +57,6 @@ The first diagram shows where Doni is going. This one shows the code as it is no
 
 ### The other entry points
 
-- `doni` with no arguments starts the REPL. `Repl::run` reads lines, waits for unclosed braces with `input_is_incomplete`, wraps bare statements in `constructor { ... }` with `wrap_for_repl`, then runs the same lexer, parser and interpreter. Variables are kept between lines, and `.clear` calls `Interpreter::reset`.
 - `doni-lsp` runs the language server on tokio. Each change to a file calls `analyze_document`, which lexes and parses it and turns errors into diagnostics with `diagnostics::from_doni_error`. Completion, hover, go to definition, semantic tokens (the thread colors) and formatting each have their own function in `src/lsp/`.
 - `doni fmt` calls `formatter::format_source` on each file.
 
@@ -80,7 +79,6 @@ The first diagram shows where Doni is going. This one shows the code as it is no
 | Tempo and key analysis | `src/analysis/` |
 | Effects | `src/effects/` |
 | LSP server | `src/lsp/`, `src/bin/doni_lsp.rs` |
-| REPL | `src/repl/` |
 | Editor plugins | `editors/`, `tree-sitter-doni/` |
 
 Both diagrams are SVG files. To edit one, change `docs/architecture.svg` or `docs/architecture-code.svg` and check the result with `rsvg-convert docs/architecture-code.svg -o /tmp/code.png`.

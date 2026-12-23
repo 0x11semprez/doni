@@ -22,7 +22,6 @@ pub mod interpreter;
 pub mod lexer;
 pub mod lsp;
 pub mod parser;
-pub mod repl;
 pub mod runtime;
 pub mod sample;
 pub mod session;

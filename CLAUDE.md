@@ -31,7 +31,7 @@ src/
   error/     — rich error types with line/column and suggestions
 ```
 
-Lexer, parser, interpreter, and REPL modules will be added when syntax is finalized.
+Lexer, parser, and interpreter modules will be added when syntax is finalized.
 
 ## Rules
 
