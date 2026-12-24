@@ -624,8 +624,18 @@ impl<S: CommandSink> Interpreter<S> {
 
     #[allow(clippy::unused_self)]
     fn method_array_samples(&self, object: &Value, call: &MethodCall) -> Result<Value, DoniError> {
+        const MAX_ARRAY_SAMPLES: usize = 10_000_000;
         match object {
             Value::Sound { sample, name, .. } => {
+                let count = sample.data.len();
+                if count > MAX_ARRAY_SAMPLES {
+                    return Err(runtime_error(
+                        &call.span,
+                        format!(
+                            "arraySamples(): sample has {count} values, limit is {MAX_ARRAY_SAMPLES}",
+                        ),
+                    ));
+                }
                 let items: Vec<Value> = sample
                     .data
                     .iter()
@@ -837,6 +847,16 @@ mod tests {
     use super::*;
     use crate::lexer::Lexer;
     use crate::parser::parse::Parser;
+    use crate::sample::Sample;
+
+    fn dummy_span() -> Span {
+        Span {
+            start: 0,
+            end: 0,
+            line: 1,
+            column: 1,
+        }
+    }
 
     fn run_source(source: &str) -> Result<(Value, VecSink, Output), DoniError> {
         let tokens = Lexer::new(source).tokenize().expect("lexer should succeed");
@@ -1309,6 +1329,94 @@ mod tests {
         let result = run_source("meta { println << \"x\".arraySamples(); }");
         assert!(result.is_err());
         assert!(result.unwrap_err().message.contains("requires Sound"));
+    }
+
+    #[test]
+    fn array_samples_over_limit_errors() {
+        let big_data = vec![0.0_f32; 10_000_001];
+        let sample = Arc::new(Sample {
+            data: big_data,
+            sample_rate: 44100,
+            channels: 1,
+            duration_secs: 226.76,
+        });
+        let sound = Value::Sound {
+            data_arc: Arc::new(sample.data.clone()),
+            sample,
+            id: 1,
+            name: "big".into(),
+        };
+        let call = MethodCall {
+            object: Box::new(Expr::Identifier("s".into(), dummy_span())),
+            method: "arraySamples".into(),
+            args: vec![],
+            span: dummy_span(),
+        };
+        let interp = Interpreter::new(VecSink::default());
+        let err = interp.method_array_samples(&sound, &call).unwrap_err();
+        assert!(err.message.contains("10000001"), "{}", err.message);
+        assert!(err.message.contains("limit is 10000000"), "{}", err.message);
+    }
+
+    #[test]
+    fn array_samples_at_limit_succeeds() {
+        let data = vec![0.5_f32; 10_000_000];
+        let sample = Arc::new(Sample {
+            data: data.clone(),
+            sample_rate: 44100,
+            channels: 1,
+            duration_secs: 226.76,
+        });
+        let sound = Value::Sound {
+            data_arc: Arc::new(data),
+            sample,
+            id: 1,
+            name: "exact".into(),
+        };
+        let call = MethodCall {
+            object: Box::new(Expr::Identifier("s".into(), dummy_span())),
+            method: "arraySamples".into(),
+            args: vec![],
+            span: dummy_span(),
+        };
+        let interp = Interpreter::new(VecSink::default());
+        let result = interp.method_array_samples(&sound, &call);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn array_samples_small_produces_correct_values() {
+        let data = vec![0.25_f32, -0.5, 1.0];
+        let sample = Arc::new(Sample {
+            data: data.clone(),
+            sample_rate: 8000,
+            channels: 1,
+            duration_secs: 0.000_375,
+        });
+        let sound = Value::Sound {
+            data_arc: Arc::new(data),
+            sample,
+            id: 1,
+            name: "tiny".into(),
+        };
+        let call = MethodCall {
+            object: Box::new(Expr::Identifier("s".into(), dummy_span())),
+            method: "arraySamples".into(),
+            args: vec![],
+            span: dummy_span(),
+        };
+        let interp = Interpreter::new(VecSink::default());
+        let result = interp.method_array_samples(&sound, &call).unwrap();
+        match result {
+            Value::Set { name, items } => {
+                assert_eq!(name, "tiny::samples");
+                assert_eq!(items.len(), 3);
+                assert!(matches!(items[0], Value::Float(v) if (v - 0.25).abs() < 1e-6));
+                assert!(matches!(items[1], Value::Float(v) if (v + 0.5).abs() < 1e-6));
+                assert!(matches!(items[2], Value::Float(v) if (v - 1.0).abs() < 1e-6));
+            }
+            other => panic!("expected Set, got {other:?}"),
+        }
     }
 
     #[test]
