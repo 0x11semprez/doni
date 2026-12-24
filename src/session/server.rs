@@ -19,15 +19,15 @@ use crate::parser::parse::Parser;
 use crate::runtime::PlaybackSink;
 
 /// Editor session: holds interpreter state between requests.
-pub struct Session<W: Write> {
-    writer: W,
+pub struct Session {
+    writer: Box<dyn Write>,
     sink: SinkKind,
     last_source: String,
     command_log: Vec<crate::audio::AudioCommand>,
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
-impl<W: Write> std::fmt::Debug for Session<W> {
+impl std::fmt::Debug for Session {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")
             .field("last_source_len", &self.last_source.len())
@@ -41,23 +41,23 @@ enum SinkKind {
     Vec(VecSink),
 }
 
-impl<W: Write> Session<W> {
+impl Session {
     #[cfg_attr(coverage_nightly, coverage(off))]
-    pub fn new(writer: W, no_audio: bool) -> Self {
+    pub fn new(writer: impl Write + 'static, no_audio: bool) -> Self {
         let sink = if no_audio {
             SinkKind::Vec(VecSink::default())
         } else {
             SinkKind::Playback(Box::new(PlaybackSink::from_env()))
         };
         Self {
-            writer,
+            writer: Box::new(writer),
             sink,
             last_source: String::new(),
             command_log: Vec::new(),
         }
     }
 
-    pub fn run(&mut self, reader: &mut impl BufRead) {
+    pub fn run(&mut self, reader: &mut dyn BufRead) {
         while let Ok(Some(msg)) = protocol::read_message(reader) {
             if self.handle_message(&msg) {
                 break;
@@ -216,17 +216,31 @@ impl<W: Write> Session<W> {
 mod tests {
     use super::*;
     use std::io::BufReader;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone)]
+    struct SharedBuf(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for SharedBuf {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().write(buf)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.0.lock().unwrap().flush()
+        }
+    }
 
     fn msg(body: &str) -> String {
         format!("Content-Length: {}\r\n\r\n{}", body.len(), body)
     }
 
     fn run_session(input: &str) -> String {
+        let buf = SharedBuf(Arc::new(Mutex::new(Vec::new())));
+        let output = buf.clone();
         let mut reader = BufReader::new(input.as_bytes());
-        let mut output = Vec::new();
-        let mut session = Session::new(&mut output, true);
+        let mut session = Session::new(buf, true);
         session.run(&mut reader);
-        String::from_utf8(output).unwrap()
+        String::from_utf8(output.0.lock().unwrap().clone()).unwrap()
     }
 
     fn parse_responses(raw: &str) -> Vec<Response> {
@@ -428,11 +442,12 @@ mod tests {
         let input = format!("{eval}{shutdown}");
 
         let mut reader = BufReader::new(input.as_bytes());
-        let mut output = Vec::new();
-        let mut session = Session::new(&mut output, true);
+        let buf = SharedBuf(Arc::new(Mutex::new(Vec::new())));
+        let output = buf.clone();
+        let mut session = Session::new(buf, true);
         session.run(&mut reader);
 
-        let raw = String::from_utf8(output).unwrap();
+        let raw = String::from_utf8(output.0.lock().unwrap().clone()).unwrap();
         let responses = parse_responses(&raw);
         assert_eq!(responses.len(), 2);
     }
@@ -446,8 +461,7 @@ mod tests {
         );
 
         let mut reader = BufReader::new(input.as_bytes());
-        let mut output = Vec::new();
-        let mut session = Session::new(&mut output, true);
+        let mut session = Session::new(SharedBuf(Arc::new(Mutex::new(Vec::new()))), true);
         session.run(&mut reader);
 
         assert!(
@@ -566,18 +580,16 @@ mod tests {
         }
     }
 
-    fn broken_session(input: &str) -> Session<Box<dyn Write>> {
+    fn broken_session(input: &str) -> Session {
         let mut reader = BufReader::new(input.as_bytes());
-        let writer: Box<dyn Write> = Box::new(BrokenWriter);
-        let mut session = Session::new(writer, true);
+        let mut session = Session::new(BrokenWriter, true);
         session.run(&mut reader);
         session
     }
 
-    fn fail_after_n_session(input: &str, n: usize) -> Session<Box<dyn Write>> {
+    fn fail_after_n_session(input: &str, n: usize) -> Session {
         let mut reader = BufReader::new(input.as_bytes());
-        let writer: Box<dyn Write> = Box::new(FailAfterNWriter::new(n));
-        let mut session = Session::new(writer, true);
+        let mut session = Session::new(FailAfterNWriter::new(n), true);
         session.run(&mut reader);
         session
     }
@@ -748,13 +760,16 @@ mod tests {
             }
             fn consume(&mut self, _amt: usize) {}
         }
-        let mut output = Vec::new();
-        {
-            let mut session = Session::new(&mut output, true);
-            session.run(&mut FailReader);
-            assert_eq!(session.last_source, "");
-        }
-        assert_eq!(output, b"", "no response on read failure");
+        let buf = SharedBuf(Arc::new(Mutex::new(Vec::new())));
+        let output = buf.clone();
+        let mut session = Session::new(buf, true);
+        session.run(&mut FailReader);
+        assert_eq!(session.last_source, "");
+        assert_eq!(
+            output.0.lock().unwrap().as_slice(),
+            b"",
+            "no response on read failure"
+        );
     }
 
     #[test]

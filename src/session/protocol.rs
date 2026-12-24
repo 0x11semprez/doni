@@ -79,7 +79,7 @@ impl Response {
     }
 }
 
-pub fn read_message(reader: &mut impl BufRead) -> io::Result<Option<String>> {
+pub fn read_message(reader: &mut dyn BufRead) -> io::Result<Option<String>> {
     let mut content_length: Option<usize> = None;
     let mut header_line = String::new();
 
@@ -114,12 +114,12 @@ pub fn read_message(reader: &mut impl BufRead) -> io::Result<Option<String>> {
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid UTF-8 in body"))
 }
 
-pub fn write_message(writer: &mut impl Write, body: &str) -> io::Result<()> {
+pub fn write_message(writer: &mut dyn Write, body: &str) -> io::Result<()> {
     write!(writer, "Content-Length: {}\r\n\r\n{}", body.len(), body)?;
     writer.flush()
 }
 
-pub fn write_response(writer: &mut impl Write, response: &Response) -> io::Result<()> {
+pub fn write_response(writer: &mut dyn Write, response: &Response) -> io::Result<()> {
     let body = serde_json::to_string(response).map_err(io::Error::other)?;
     write_message(writer, &body)
 }
