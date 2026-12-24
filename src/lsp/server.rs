@@ -662,6 +662,42 @@ mod tests {
         Parser::new(tokens).parse().ok()
     }
 
+    fn make_wav(dir: &std::path::Path) -> std::path::PathBuf {
+        let path = dir.join("test.wav");
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 44100,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+        for i in 0..4410 {
+            let t = i as f32 / 44100.0;
+            let sample = (t * 440.0 * 2.0 * std::f32::consts::PI).sin();
+            #[allow(clippy::cast_possible_truncation)]
+            writer.write_sample((sample * 32767.0) as i16).unwrap();
+        }
+        writer.finalize().unwrap();
+        path
+    }
+
+    #[test]
+    fn interpret_program_with_audio_commands() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav = make_wav(dir.path());
+        let wav_str = wav.display().to_string().replace('\\', "/");
+        let source = format!("constructor {{\n    sound s = load(\"{wav_str}\")\n    s.play()\n}}");
+        let program = parse_source(&source).unwrap();
+        let result = interpret_program(&program, Some(dir.path().to_path_buf()));
+        assert!(result.is_some(), "interpret_program should succeed");
+        let cmds = result.unwrap();
+        assert!(
+            !cmds.is_empty(),
+            "program with load+play should produce audio commands"
+        );
+        assert!(matches!(cmds[0], AudioCommand::Play { .. }));
+    }
+
     #[test]
     fn interpret_valid_program_returns_commands() {
         let program = parse_source("meta { println << 42; }").unwrap();
@@ -906,6 +942,45 @@ mod tests {
 
         let cmds = drain_audio_commands(&h.service);
         assert!(cmds.is_empty(), "unknown URI should not trigger audio");
+    }
+
+    #[tokio::test]
+    async fn evaluate_and_play_forwards_audio_commands() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav = make_wav(dir.path());
+        let wav_str = wav.display().to_string().replace('\\', "/");
+        let source = format!("constructor {{\n    sound s = load(\"{wav_str}\")\n    s.play()\n}}");
+        let doni_path = dir.path().join("test.doni");
+        std::fs::write(&doni_path, &source).unwrap();
+        let doni_uri = Url::from_file_path(&doni_path).unwrap();
+
+        let (service, socket) = LspService::new(DoniLanguageServer::new_test);
+        tokio::spawn(socket.for_each(|_| async {}));
+        let server = service.inner();
+
+        // Insert parsed document directly
+        let tokens = Lexer::new(&source).tokenize().unwrap();
+        let program = Parser::new(tokens).parse().unwrap();
+        server.documents.lock().unwrap().insert(
+            doni_uri.clone(),
+            DocumentState {
+                source: source.clone(),
+                program: Some(program),
+            },
+        );
+
+        // Call evaluate_and_play directly
+        server.evaluate_and_play(&doni_uri).await;
+
+        let cmds = drain_audio_commands(&service);
+        assert!(
+            cmds.iter().any(|c| matches!(c, AudioCommand::StopAll)),
+            "should send StopAll before playing: {cmds:?}"
+        );
+        assert!(
+            cmds.iter().any(|c| matches!(c, AudioCommand::Play { .. })),
+            "should forward Play command: {cmds:?}"
+        );
     }
 
     #[tokio::test]
