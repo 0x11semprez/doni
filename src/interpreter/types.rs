@@ -115,7 +115,8 @@ pub fn convert(ty: &DeclType, value: Value) -> Result<Value, String> {
 pub fn matches(ty: &DeclType, value: &Value) -> bool {
     match ty {
         DeclType::Auto => true,
-        DeclType::Int | DeclType::LLInt => matches!(value, Value::Int(_)),
+        DeclType::Int => matches!(value, Value::Int(i) if i32::try_from(*i).is_ok()),
+        DeclType::LLInt => matches!(value, Value::Int(_)),
         DeclType::Float | DeclType::Double | DeclType::LLFloat => matches!(value, Value::Float(_)),
         DeclType::String | DeclType::StringView => matches!(value, Value::String(_)),
         DeclType::Vector(_) => matches!(value, Value::Set { .. }),
@@ -371,6 +372,29 @@ mod tests {
         let buf = DeclType::Buffer(Box::new(DeclType::Int), 2);
         assert!(matches(&buf, &default_value(&buf)));
         assert!(!matches(&buf, &Value::Int(1)));
+    }
+
+    #[test]
+    fn matches_int_validates_i32_range() {
+        assert!(matches(&DeclType::Int, &Value::Int(i64::from(i32::MAX))));
+        assert!(matches(&DeclType::Int, &Value::Int(i64::from(i32::MIN))));
+        assert!(!matches(
+            &DeclType::Int,
+            &Value::Int(i64::from(i32::MAX) + 1)
+        ));
+        assert!(!matches(
+            &DeclType::Int,
+            &Value::Int(i64::from(i32::MIN) - 1)
+        ));
+        assert!(!matches(&DeclType::Int, &Value::Int(i64::MAX)));
+        assert!(!matches(&DeclType::Int, &Value::Int(i64::MIN)));
+    }
+
+    #[test]
+    fn matches_llint_accepts_full_range() {
+        assert!(matches(&DeclType::LLInt, &Value::Int(i64::MAX)));
+        assert!(matches(&DeclType::LLInt, &Value::Int(i64::MIN)));
+        assert!(matches(&DeclType::LLInt, &Value::Int(0)));
     }
 
     #[test]
