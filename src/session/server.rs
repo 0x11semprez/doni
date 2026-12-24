@@ -19,15 +19,15 @@ use crate::parser::parse::Parser;
 use crate::runtime::PlaybackSink;
 
 /// Editor session: holds interpreter state between requests.
-pub struct Session<W: Write> {
-    writer: W,
+pub struct Session {
+    writer: Box<dyn Write>,
     sink: SinkKind,
     last_source: String,
     command_log: Vec<crate::audio::AudioCommand>,
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
-impl<W: Write> std::fmt::Debug for Session<W> {
+impl std::fmt::Debug for Session {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")
             .field("last_source_len", &self.last_source.len())
@@ -41,23 +41,23 @@ enum SinkKind {
     Vec(VecSink),
 }
 
-impl<W: Write> Session<W> {
+impl Session {
     #[cfg_attr(coverage_nightly, coverage(off))]
-    pub fn new(writer: W, no_audio: bool) -> Self {
+    pub fn new(writer: impl Write + 'static, no_audio: bool) -> Self {
         let sink = if no_audio {
             SinkKind::Vec(VecSink::default())
         } else {
             SinkKind::Playback(Box::new(PlaybackSink::from_env()))
         };
         Self {
-            writer,
+            writer: Box::new(writer),
             sink,
             last_source: String::new(),
             command_log: Vec::new(),
         }
     }
 
-    pub fn run(&mut self, reader: &mut impl BufRead) {
+    pub fn run(&mut self, reader: &mut dyn BufRead) {
         while let Ok(Some(msg)) = protocol::read_message(reader) {
             if self.handle_message(&msg) {
                 break;
@@ -68,19 +68,25 @@ impl<W: Write> Session<W> {
     fn handle_message(&mut self, msg: &str) -> bool {
         let Ok(request) = serde_json::from_str::<Request>(msg) else {
             let resp = Response::error(Value::Null, PARSE_ERROR, "parse error");
-            let _ = protocol::write_response(&mut self.writer, &resp);
+            if protocol::write_response(&mut self.writer, &resp).is_err() {
+                return true;
+            }
             return false;
         };
 
         if request.jsonrpc != "2.0" {
             let resp = Response::error(request.id, INVALID_REQUEST, "jsonrpc must be \"2.0\"");
-            let _ = protocol::write_response(&mut self.writer, &resp);
+            if protocol::write_response(&mut self.writer, &resp).is_err() {
+                return true;
+            }
             return false;
         }
 
         let should_exit = request.method == "doni/shutdown";
         let response = self.dispatch(&request);
-        let _ = protocol::write_response(&mut self.writer, &response);
+        if protocol::write_response(&mut self.writer, &response).is_err() {
+            return true;
+        }
         should_exit
     }
 
@@ -210,17 +216,31 @@ impl<W: Write> Session<W> {
 mod tests {
     use super::*;
     use std::io::BufReader;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone)]
+    struct SharedBuf(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for SharedBuf {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().write(buf)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.0.lock().unwrap().flush()
+        }
+    }
 
     fn msg(body: &str) -> String {
         format!("Content-Length: {}\r\n\r\n{}", body.len(), body)
     }
 
     fn run_session(input: &str) -> String {
+        let buf = SharedBuf(Arc::new(Mutex::new(Vec::new())));
+        let output = buf.clone();
         let mut reader = BufReader::new(input.as_bytes());
-        let mut output = Vec::new();
-        let mut session = Session::new(&mut output, true);
+        let mut session = Session::new(buf, true);
         session.run(&mut reader);
-        String::from_utf8(output).unwrap()
+        String::from_utf8(output.0.lock().unwrap().clone()).unwrap()
     }
 
     fn parse_responses(raw: &str) -> Vec<Response> {
@@ -422,12 +442,12 @@ mod tests {
         let input = format!("{eval}{shutdown}");
 
         let mut reader = BufReader::new(input.as_bytes());
-        let mut output = Vec::new();
-        let mut session = Session::new(&mut output, true);
+        let buf = SharedBuf(Arc::new(Mutex::new(Vec::new())));
+        let output = buf.clone();
+        let mut session = Session::new(buf, true);
         session.run(&mut reader);
 
-        // Eval of load on nonexistent file will error, but session stays alive
-        let raw = String::from_utf8(output).unwrap();
+        let raw = String::from_utf8(output.0.lock().unwrap().clone()).unwrap();
         let responses = parse_responses(&raw);
         assert_eq!(responses.len(), 2);
     }
@@ -441,8 +461,7 @@ mod tests {
         );
 
         let mut reader = BufReader::new(input.as_bytes());
-        let mut output = Vec::new();
-        let mut session = Session::new(&mut output, true);
+        let mut session = Session::new(SharedBuf(Arc::new(Mutex::new(Vec::new()))), true);
         session.run(&mut reader);
 
         assert!(
@@ -499,6 +518,385 @@ mod tests {
         assert_eq!(responses.len(), 3);
         assert!(responses[0].result.is_some());
         assert!(responses[1].error.is_some());
+    }
+
+    // --- Broken pipe handling ---
+    //
+    // Writers use Box<dyn Write> to avoid monomorphizing Session for each
+    // test writer type (BrokenWriter, FailAfterNWriter). Without boxing,
+    // LLVM generates separate copies of every Session method per writer
+    // type, and unreachable copies count as uncovered lines.
+
+    struct BrokenWriter;
+
+    impl Write for BrokenWriter {
+        fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "pipe closed",
+            ))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "pipe closed",
+            ))
+        }
+    }
+
+    struct FailAfterNWriter {
+        inner: Vec<u8>,
+        writes_remaining: usize,
+    }
+
+    impl FailAfterNWriter {
+        fn new(n: usize) -> Self {
+            Self {
+                inner: Vec::new(),
+                writes_remaining: n,
+            }
+        }
+    }
+
+    impl Write for FailAfterNWriter {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            if self.writes_remaining == 0 {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "pipe closed",
+                ));
+            }
+            self.writes_remaining -= 1;
+            self.inner.write(buf)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            if self.writes_remaining == 0 {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "pipe closed",
+                ));
+            }
+            self.inner.flush()
+        }
+    }
+
+    fn broken_session(input: &str) -> Session {
+        let mut reader = BufReader::new(input.as_bytes());
+        let mut session = Session::new(BrokenWriter, true);
+        session.run(&mut reader);
+        session
+    }
+
+    fn fail_after_n_session(input: &str, n: usize) -> Session {
+        let mut reader = BufReader::new(input.as_bytes());
+        let mut session = Session::new(FailAfterNWriter::new(n), true);
+        session.run(&mut reader);
+        session
+    }
+
+    #[test]
+    fn broken_writer_stops_session_no_second_eval() {
+        let input = format!(
+            "{}{}",
+            rpc(
+                1,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 1; }"})
+            ),
+            rpc(
+                2,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 2; }"})
+            ),
+        );
+        let session = broken_session(&input);
+        assert_eq!(session.last_source, "meta { println << 1; }");
+    }
+
+    #[test]
+    fn broken_writer_on_parse_error_stops_session() {
+        let input = format!(
+            "{}{}",
+            msg("not json"),
+            rpc(
+                1,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 1; }"})
+            ),
+        );
+        let session = broken_session(&input);
+        assert!(
+            session.last_source.is_empty(),
+            "eval after broken pipe parse error should not run"
+        );
+    }
+
+    #[test]
+    fn broken_writer_on_invalid_jsonrpc_stops_session() {
+        let body = serde_json::json!({
+            "jsonrpc": "1.0",
+            "id": 1,
+            "method": "doni/eval",
+            "params": {"source": "meta {}"},
+        });
+        let input = format!(
+            "{}{}",
+            msg(&body.to_string()),
+            rpc(
+                2,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 1; }"})
+            ),
+        );
+        let session = broken_session(&input);
+        assert!(
+            session.last_source.is_empty(),
+            "eval after broken pipe invalid jsonrpc should not run"
+        );
+    }
+
+    #[test]
+    fn fail_after_n_writes_first_response_sent_then_stops() {
+        let input = format!(
+            "{}{}{}",
+            rpc(
+                1,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 1; }"})
+            ),
+            rpc(
+                2,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 2; }"})
+            ),
+            rpc_no_params(3, "doni/shutdown"),
+        );
+        let session = fail_after_n_session(&input, 3);
+        assert_eq!(session.last_source, "meta { println << 1; }");
+    }
+
+    #[test]
+    fn broken_writer_on_shutdown_still_exits() {
+        let input = rpc_no_params(1, "doni/shutdown");
+        let _session = broken_session(&input);
+    }
+
+    #[test]
+    fn broken_writer_on_stop_method_stops_session() {
+        let input = format!(
+            "{}{}",
+            rpc_no_params(1, "doni/stop"),
+            rpc(
+                2,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 1; }"})
+            ),
+        );
+        let session = broken_session(&input);
+        assert!(
+            session
+                .command_log()
+                .iter()
+                .any(|c| matches!(c, crate::audio::AudioCommand::StopAll))
+        );
+        assert!(
+            session.last_source.is_empty(),
+            "eval after broken pipe on stop should not run"
+        );
+    }
+
+    #[test]
+    fn fail_after_zero_writes_nothing_processed() {
+        let input = rpc(
+            1,
+            "doni/eval",
+            &serde_json::json!({"source": "meta { println << 1; }"}),
+        );
+        let session = fail_after_n_session(&input, 0);
+        assert_eq!(session.last_source, "meta { println << 1; }");
+    }
+
+    #[test]
+    fn three_evals_pipe_breaks_on_second() {
+        let input = format!(
+            "{}{}{}",
+            rpc(
+                1,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 1; }"})
+            ),
+            rpc(
+                2,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 2; }"})
+            ),
+            rpc(
+                3,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 3; }"})
+            ),
+        );
+        let session = fail_after_n_session(&input, 3);
+        assert_ne!(session.last_source, "meta { println << 3; }");
+    }
+
+    #[test]
+    fn read_error_exits_session_gracefully() {
+        struct FailReader;
+        impl std::io::Read for FailReader {
+            fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::ConnectionReset,
+                    "connection reset",
+                ))
+            }
+        }
+        impl BufRead for FailReader {
+            fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::ConnectionReset,
+                    "connection reset",
+                ))
+            }
+            fn consume(&mut self, _amt: usize) {}
+        }
+        let buf = SharedBuf(Arc::new(Mutex::new(Vec::new())));
+        let output = buf.clone();
+        let mut session = Session::new(buf, true);
+        session.run(&mut FailReader);
+        assert_eq!(session.last_source, "");
+        assert_eq!(
+            output.0.lock().unwrap().as_slice(),
+            b"",
+            "no response on read failure"
+        );
+    }
+
+    #[test]
+    fn lowercase_headers_full_session() {
+        let body = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "doni/eval",
+            "params": {"source": "meta { println << 42; }"},
+        });
+        let body_str = body.to_string();
+        let shutdown = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "doni/shutdown",
+        });
+        let shutdown_str = shutdown.to_string();
+        let input = format!(
+            "content-length: {}\r\n\r\n{}CONTENT-LENGTH: {}\r\n\r\n{}",
+            body_str.len(),
+            body_str,
+            shutdown_str.len(),
+            shutdown_str,
+        );
+        let raw = run_session(&input);
+        let responses = parse_responses(&raw);
+        assert_eq!(responses.len(), 2);
+        let result = responses[0].result.as_ref().unwrap();
+        assert_eq!(result["status"], "ok");
+        assert_eq!(result["output"][0], "42\n");
+    }
+
+    #[test]
+    fn multiple_errors_then_valid_with_working_writer() {
+        let input = format!(
+            "{}{}{}{}",
+            msg("bad json 1"),
+            msg("bad json 2"),
+            rpc(
+                1,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 99; }"})
+            ),
+            rpc_no_params(2, "doni/shutdown"),
+        );
+        let raw = run_session(&input);
+        let responses = parse_responses(&raw);
+        assert_eq!(responses.len(), 4);
+        assert_eq!(responses[0].error.as_ref().unwrap().code, PARSE_ERROR);
+        assert_eq!(responses[1].error.as_ref().unwrap().code, PARSE_ERROR);
+        assert_eq!(responses[2].result.as_ref().unwrap()["output"][0], "99\n");
+        assert_eq!(responses[3].result.as_ref().unwrap()["status"], "shutdown");
+    }
+
+    #[test]
+    fn broken_writer_on_eval_error_stops_session() {
+        let input = format!(
+            "{}{}",
+            rpc(
+                1,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { broken }}}"})
+            ),
+            rpc(
+                2,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 1; }"})
+            ),
+        );
+        let session = broken_session(&input);
+        assert!(
+            session.last_source.is_empty(),
+            "eval after broken pipe on eval error should not run"
+        );
+    }
+
+    #[test]
+    fn fail_after_n_exercises_stop_shutdown_and_eval_error() {
+        let input = format!(
+            "{}{}{}{}",
+            rpc_no_params(1, "doni/stop"),
+            rpc(
+                2,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { broken }}}"})
+            ),
+            rpc(
+                3,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 1; }"})
+            ),
+            rpc_no_params(4, "doni/shutdown"),
+        );
+        let session = fail_after_n_session(&input, 50);
+        assert!(
+            session
+                .command_log()
+                .iter()
+                .any(|c| matches!(c, crate::audio::AudioCommand::StopAll))
+        );
+        assert_eq!(session.last_source, "meta { println << 1; }");
+    }
+
+    #[test]
+    fn interleaved_valid_invalid_broken_pipe() {
+        let invalid_version = serde_json::json!({
+            "jsonrpc": "1.0",
+            "id": 10,
+            "method": "doni/eval",
+        });
+        let input = format!(
+            "{}{}{}{}",
+            rpc(
+                1,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 1; }"})
+            ),
+            msg(&invalid_version.to_string()),
+            rpc(
+                3,
+                "doni/eval",
+                &serde_json::json!({"source": "meta { println << 3; }"})
+            ),
+            rpc_no_params(4, "doni/shutdown"),
+        );
+        let session = fail_after_n_session(&input, 3);
+        assert_eq!(session.last_source, "meta { println << 1; }");
     }
 
     // --- EOF handling ---

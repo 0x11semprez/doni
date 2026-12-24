@@ -33,6 +33,15 @@ src/
 
 Lexer, parser, and interpreter modules will be added when syntax is finalized.
 
+## Agent rules (hard rules, no exceptions)
+
+- Every agent, subagent, and fork must load `caveman:caveman` skill before any work.
+- Every agent must load `humanizer:humanizer` for GitHub-facing text (commits, PRs, issues).
+- When launching an Agent(), always start the prompt with: "Load skill caveman:caveman first. Load skill humanizer:humanizer for any GitHub text."
+- Every fix or feature must include new dedicated tests that verify the change works. Updating existing tests is not enough.
+- Before pushing: run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`. All three must pass. If pre-push hook fails, fix and retry. Never force push.
+- Never push code that has not been fully tested locally.
+
 ## Rules
 
 ### Git hygiene (hard rules, no exceptions)
