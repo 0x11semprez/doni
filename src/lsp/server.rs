@@ -45,6 +45,7 @@ enum AudioSink {
 }
 
 impl std::fmt::Debug for AudioSink {
+    #[cfg_attr(coverage_nightly, coverage(off))]
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Live(_) => f.write_str("AudioSink::Live"),
@@ -55,6 +56,7 @@ impl std::fmt::Debug for AudioSink {
 }
 
 impl AudioSink {
+    #[cfg_attr(coverage_nightly, coverage(off))]
     fn send(&mut self, command: AudioCommand) {
         match self {
             Self::Live(sink) => {
@@ -151,26 +153,13 @@ impl DoniLanguageServer {
             }
         };
 
-        let rt_errors = checker::check_realtime(&program);
-        if !rt_errors.is_empty() {
-            return;
-        }
-
         let base_dir = uri
             .to_file_path()
             .ok()
             .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
 
-        let result = tokio::task::spawn_blocking(move || {
-            let sink = VecSink::default();
-            let mut interp = Interpreter::new(sink);
-            interp.set_base_dir(base_dir);
-            match interp.run(&program) {
-                Ok(_) => Some(interp.into_sink().commands),
-                Err(_) => None,
-            }
-        })
-        .await;
+        let result =
+            tokio::task::spawn_blocking(move || interpret_program(&program, base_dir)).await;
 
         let Ok(Some(commands)) = result else {
             return;
@@ -188,6 +177,24 @@ impl DoniLanguageServer {
         for cmd in commands {
             audio.send(cmd);
         }
+    }
+}
+
+fn interpret_program(
+    program: &Program,
+    base_dir: Option<std::path::PathBuf>,
+) -> Option<Vec<AudioCommand>> {
+    let rt_errors = checker::check_realtime(program);
+    if !rt_errors.is_empty() {
+        return None;
+    }
+
+    let sink = VecSink::default();
+    let mut interp = Interpreter::new(sink);
+    interp.set_base_dir(base_dir);
+    match interp.run(program) {
+        Ok(_) => Some(interp.into_sink().commands),
+        Err(_) => None,
     }
 }
 
@@ -648,11 +655,148 @@ mod tests {
         assert!(!text.contains("secret"));
     }
 
-    // --- Audio integration tests ---
+    // --- interpret_program unit tests ---
 
-    /// Helper to extract the test audio sink's collected commands from the
-    /// `LspService`. Reaches into the inner server via `tower-lsp`'s
-    /// `inner()` accessor.
+    fn parse_source(source: &str) -> Option<Program> {
+        let tokens = Lexer::new(source).tokenize().ok()?;
+        Parser::new(tokens).parse().ok()
+    }
+
+    #[test]
+    fn interpret_valid_program_returns_commands() {
+        let program = parse_source("meta { println << 42; }").unwrap();
+        let result = interpret_program(&program, None);
+        // println produces no audio commands, but interpretation succeeds
+        assert!(result.is_some());
+        assert!(result.unwrap().is_empty());
+    }
+
+    #[test]
+    fn interpret_runtime_error_returns_none() {
+        let program = parse_source("meta { undefined_var; }").unwrap();
+        let result = interpret_program(&program, None);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn interpret_realtime_violation_returns_none() {
+        let program = parse_source("realtime { println << 42; }").unwrap();
+        let result = interpret_program(&program, None);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn interpret_empty_meta_block() {
+        let program = parse_source("meta {}").unwrap();
+        let result = interpret_program(&program, None);
+        assert!(result.is_some());
+        assert!(result.unwrap().is_empty());
+    }
+
+    #[test]
+    fn interpret_multiple_blocks() {
+        let program = parse_source("constructor {}\nmeta { println << 1; }\nrealtime {}").unwrap();
+        let result = interpret_program(&program, None);
+        assert!(result.is_some());
+    }
+
+    #[test]
+    fn interpret_with_base_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = parse_source("meta { println << 1; }").unwrap();
+        let result = interpret_program(&program, Some(dir.path().to_path_buf()));
+        assert!(result.is_some());
+    }
+
+    // --- AudioSink tests ---
+
+    #[test]
+    fn audio_sink_test_collects_commands() {
+        let mut sink = AudioSink::Test(Vec::new());
+        sink.send(AudioCommand::StopAll);
+        sink.send(AudioCommand::SetMasterVolume { volume: 0.5 });
+        sink.send(AudioCommand::SetMasterVolume { volume: 0.8 });
+        match &sink {
+            AudioSink::Test(cmds) => {
+                assert_eq!(cmds.len(), 3);
+                assert!(matches!(cmds[0], AudioCommand::StopAll));
+                assert!(matches!(
+                    cmds[1],
+                    AudioCommand::SetMasterVolume { volume } if (volume - 0.5).abs() < f32::EPSILON
+                ));
+                assert!(matches!(
+                    cmds[2],
+                    AudioCommand::SetMasterVolume { volume } if (volume - 0.8).abs() < f32::EPSILON
+                ));
+            }
+            AudioSink::Live(_) => panic!("expected Test variant"),
+        }
+    }
+
+    #[test]
+    fn audio_sink_live_send_with_disabled_device() {
+        let mut sink = AudioSink::Live(Box::new(PlaybackSink::disabled("no device")));
+        // Commands are silently dropped when device is disabled
+        sink.send(AudioCommand::StopAll);
+        sink.send(AudioCommand::SetMasterVolume { volume: 0.75 });
+    }
+
+    #[test]
+    fn audio_sink_debug_format() {
+        let live = AudioSink::Live(Box::new(PlaybackSink::disabled("test")));
+        let live_debug = format!("{live:?}");
+        assert!(live_debug.contains("Live"));
+
+        let test = AudioSink::Test(vec![]);
+        let test_debug = format!("{test:?}");
+        assert!(test_debug.contains("Test"));
+        assert!(test_debug.contains('0'));
+
+        let test_with_cmds = AudioSink::Test(vec![AudioCommand::StopAll]);
+        let debug_with = format!("{test_with_cmds:?}");
+        assert!(debug_with.contains('1'));
+    }
+
+    #[test]
+    fn audio_sink_test_different_volume_levels() {
+        let mut sink = AudioSink::Test(Vec::new());
+        let volumes: &[f32] = &[0.0, 0.1, 0.25, 0.5, 0.75, 1.0];
+        for &vol in volumes {
+            sink.send(AudioCommand::SetMasterVolume { volume: vol });
+        }
+        match &sink {
+            AudioSink::Test(cmds) => {
+                assert_eq!(cmds.len(), volumes.len());
+                for (cmd, &expected) in cmds.iter().zip(volumes) {
+                    assert!(matches!(
+                        cmd,
+                        AudioCommand::SetMasterVolume { volume } if (*volume - expected).abs() < f32::EPSILON
+                    ));
+                }
+            }
+            AudioSink::Live(_) => panic!("expected Test variant"),
+        }
+    }
+
+    #[test]
+    fn audio_sink_test_mixed_commands() {
+        let mut sink = AudioSink::Test(Vec::new());
+        sink.send(AudioCommand::StopAll);
+        sink.send(AudioCommand::SetMasterVolume { volume: 0.3 });
+        sink.send(AudioCommand::SetVolume {
+            sample_id: 1,
+            volume: 0.6,
+        });
+        sink.send(AudioCommand::Stop { sample_id: 1 });
+        sink.send(AudioCommand::StopAll);
+        match &sink {
+            AudioSink::Test(cmds) => assert_eq!(cmds.len(), 5),
+            AudioSink::Live(_) => panic!("expected Test variant"),
+        }
+    }
+
+    // --- LSP integration tests for audio ---
+
     fn drain_audio_commands(service: &LspService<DoniLanguageServer>) -> Vec<AudioCommand> {
         let server = service.inner();
         let mut audio = server.audio.lock().unwrap();
@@ -663,7 +807,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn save_valid_program_sends_audio_commands() {
+    async fn save_valid_program_triggers_evaluate() {
         let mut h = Harness::start().await;
         let source = "meta { println << 42; }";
         h.open(source).await;
@@ -672,11 +816,9 @@ mod tests {
             json!({ "textDocument": { "uri": URI }, "text": source }),
         )
         .await;
-        // Allow spawn_blocking to complete
         tokio::task::yield_now().await;
 
         let cmds = drain_audio_commands(&h.service);
-        // Valid program with no audio calls: StopAll sent, no Play commands
         assert!(
             cmds.is_empty() || cmds.iter().all(|c| matches!(c, AudioCommand::StopAll)),
             "unexpected commands: {cmds:?}"
@@ -718,10 +860,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn save_without_text_still_evaluates_cached_program() {
+    async fn save_without_text_evaluates_cached_program() {
         let mut h = Harness::start().await;
         h.open("meta { println << 1; }").await;
-        // Save without text: should use cached program from didOpen
         h.notify(
             "textDocument/didSave",
             json!({ "textDocument": { "uri": URI } }),
@@ -729,10 +870,7 @@ mod tests {
         .await;
         tokio::task::yield_now().await;
 
-        // Program parsed successfully from didOpen, evaluate_and_play runs
         let cmds = drain_audio_commands(&h.service);
-        // No audio commands from println, but evaluate_and_play did run
-        // (no crash = success; println produces no audio commands)
         assert!(
             cmds.is_empty() || cmds.iter().all(|c| matches!(c, AudioCommand::StopAll)),
             "unexpected commands: {cmds:?}"
@@ -740,10 +878,68 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn audio_sink_debug_format() {
-        let live = AudioSink::Live(Box::new(PlaybackSink::disabled("test")));
-        assert!(format!("{live:?}").contains("Live"));
-        let test = AudioSink::Test(vec![]);
-        assert!(format!("{test:?}").contains("Test"));
+    async fn save_runtime_error_sends_no_audio() {
+        let mut h = Harness::start().await;
+        let source = "meta { undefined_var; }";
+        h.open(source).await;
+        h.notify(
+            "textDocument/didSave",
+            json!({ "textDocument": { "uri": URI }, "text": source }),
+        )
+        .await;
+        tokio::task::yield_now().await;
+
+        let cmds = drain_audio_commands(&h.service);
+        assert!(cmds.is_empty(), "runtime error should not trigger audio");
+    }
+
+    #[tokio::test]
+    async fn save_unknown_uri_sends_no_audio() {
+        let mut h = Harness::start().await;
+        // Save for a URI that was never opened
+        h.notify(
+            "textDocument/didSave",
+            json!({ "textDocument": { "uri": "file:///unknown.doni" } }),
+        )
+        .await;
+        tokio::task::yield_now().await;
+
+        let cmds = drain_audio_commands(&h.service);
+        assert!(cmds.is_empty(), "unknown URI should not trigger audio");
+    }
+
+    #[tokio::test]
+    async fn consecutive_saves_each_trigger_evaluate() {
+        let mut h = Harness::start().await;
+        let source1 = "meta { println << 1; }";
+        let source2 = "meta { println << 2; }";
+
+        h.open(source1).await;
+        h.notify(
+            "textDocument/didSave",
+            json!({ "textDocument": { "uri": URI }, "text": source1 }),
+        )
+        .await;
+        tokio::task::yield_now().await;
+        drain_audio_commands(&h.service);
+
+        h.notify(
+            "textDocument/didChange",
+            json!({ "textDocument": { "uri": URI, "version": 2 }, "contentChanges": [{ "text": source2 }] }),
+        )
+        .await;
+        h.notify(
+            "textDocument/didSave",
+            json!({ "textDocument": { "uri": URI }, "text": source2 }),
+        )
+        .await;
+        tokio::task::yield_now().await;
+
+        // Second save also runs without error
+        let cmds = drain_audio_commands(&h.service);
+        assert!(
+            cmds.is_empty() || cmds.iter().all(|c| matches!(c, AudioCommand::StopAll)),
+            "unexpected commands: {cmds:?}"
+        );
     }
 }
