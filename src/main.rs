@@ -48,9 +48,8 @@ fn run_session_mode() -> ExitCode {
     let no_audio = std::env::var("DONI_NO_AUDIO").is_ok_and(|v| !v.is_empty() && v != "0");
     let stdout = std::io::stdout().lock();
     let mut session = Session::new(stdout, no_audio);
-    let stdin = std::io::stdin().lock();
-    let mut reader = std::io::BufReader::new(stdin);
-    session.run(&mut reader);
+    let mut stdin = std::io::stdin().lock();
+    session.run(&mut stdin);
     ExitCode::SUCCESS
 }
 
